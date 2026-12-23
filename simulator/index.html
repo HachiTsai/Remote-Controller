@@ -1,1911 +1,436 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-Hant-TW">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>工業無線遙控天車系統 - 虛擬機與數位分身 (Virtual Crane Factory & HMI)</title>
-  <style>
-    :root {
-      --case-yellow: #f5a623;
-      --case-dark: #d48b11;
-      --rubber-black: #222225;
-      --oled-bg: #090d0b;
-      --oled-blue: #38bdf8;
-      --oled-dim: #0369a1;
-      --estop-red: #ef4444;
-      --estop-red-dark: #7f1d1d;
-      --led-green: #22c55e;
-      --led-amber: #f59e0b;
-      --led-off: #27272a;
-      --panel-bg: #18181b;
-      --panel-border: #3f3f46;
-      --factory-bg: #0f172a;
-    }
-
-    * {
-      box-sizing: border-box;
-      user-select: none;
-    }
-
-    body {
-      margin: 0;
-      padding: 16px 20px;
-      background: #09090b;
-      color: #f4f4f5;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      min-height: 100vh;
-    }
-
-    header {
-      text-align: center;
-      margin-bottom: 16px;
-      width: 100%;
-      max-width: 1560px;
-    }
-
-    h1 {
-      margin: 0 0 6px 0;
-      font-size: 22px;
-      font-weight: 800;
-      color: #fbbf24;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      letter-spacing: 0.5px;
-    }
-
-    p.subtitle {
-      margin: 0;
-      font-size: 13px;
-      color: #a1a1aa;
-    }
-
-    /* 三欄式數位分身工作台 (Pendant HMI + Factory Canvas + Receiver Cabinet) */
-    .workspace {
-      display: flex;
-      gap: 20px;
-      align-items: stretch;
-      justify-content: center;
-      width: 100%;
-      max-width: 1560px;
-      flex-wrap: wrap;
-    }
-
-    /* ===================================================
-       第 1 欄：手持式懸吊遙控器 (Remote Pendant)
-       =================================================== */
-    .remote-pendant {
-      width: 310px;
-      background: linear-gradient(145deg, var(--case-yellow), var(--case-dark));
-      border: 5px solid var(--rubber-black);
-      border-radius: 36px;
-      padding: 18px 16px;
-      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.7), inset 0 2px 4px rgba(255, 255, 255, 0.4);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      position: relative;
-      flex-shrink: 0;
-    }
-
-    .remote-header {
-      width: 100%;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 0 6px 10px 6px;
-      border-bottom: 2px solid rgba(0, 0, 0, 0.18);
-      margin-bottom: 12px;
-    }
-
-    .brand-title {
-      font-size: 12px;
-      font-weight: 900;
-      letter-spacing: 1px;
-      color: #18181b;
-    }
-
-    .led-cluster {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-    }
-
-    .led-box {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      font-size: 9px;
-      font-weight: 800;
-      color: #18181b;
-    }
-
-    .led-light {
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-      background: var(--led-off);
-      margin-bottom: 2px;
-      transition: background 0.08s, box-shadow 0.08s;
-      border: 1px solid rgba(0, 0, 0, 0.5);
-    }
-
-    .led-light.active-green {
-      background: var(--led-green);
-      box-shadow: 0 0 10px var(--led-green);
-    }
-
-    .led-light.active-red {
-      background: var(--estop-red);
-      box-shadow: 0 0 10px var(--estop-red);
-    }
-
-    /* 頂部蘑菇頭急停開關 (E-STOP) */
-    .estop-section {
-      margin-bottom: 12px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-
-    .estop-btn {
-      width: 72px;
-      height: 72px;
-      border-radius: 50%;
-      background: radial-gradient(circle at 32% 32%, #ef4444, #991b1b);
-      border: 4px solid #7f1d1d;
-      box-shadow: 0 8px 16px rgba(0, 0, 0, 0.6), inset 0 2px 4px rgba(255, 255, 255, 0.4);
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      color: #fff;
-      font-weight: 900;
-      font-size: 12px;
-      transition: transform 0.1s, box-shadow 0.1s;
-      outline: none;
-    }
-
-    .estop-btn:active, .estop-btn.locked {
-      transform: scale(0.92);
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.7), inset 0 4px 8px rgba(0, 0, 0, 0.9);
-      background: radial-gradient(circle at 50% 50%, #b91c1c, #450a0a);
-      border-color: #450a0a;
-    }
-
-    .estop-label {
-      margin-top: 4px;
-      font-size: 10px;
-      font-weight: 800;
-      color: #18181b;
-      letter-spacing: 0.5px;
-    }
-
-    /* 虛擬 128x64 OLED 螢幕 */
-    .oled-bezel {
-      width: 100%;
-      height: 125px;
-      background: #000;
-      border: 3px solid var(--rubber-black);
-      border-radius: 12px;
-      padding: 6px;
-      margin-bottom: 12px;
-      box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.9);
-      display: flex;
-      flex-direction: column;
-    }
-
-    .oled-screen {
-      flex: 1;
-      background: var(--oled-bg);
-      border-radius: 6px;
-      padding: 6px 8px;
-      color: var(--oled-blue);
-      font-family: "Courier New", Courier, monospace;
-      font-size: 12px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      overflow: hidden;
-      border: 1px solid rgba(56, 189, 248, 0.15);
-      text-shadow: 0 0 4px var(--oled-dim);
-    }
-
-    .oled-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-weight: bold;
-    }
-
-    .oled-title {
-      font-size: 14px;
-      text-align: center;
-      margin: 2px 0;
-      font-weight: 900;
-    }
-
-    .oled-detail {
-      font-size: 11px;
-      line-height: 1.25;
-    }
-
-    /* 按鈕操作區網格 */
-    .button-grid {
-      width: 100%;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      padding: 8px;
-      background: rgba(0, 0, 0, 0.12);
-      border-radius: 18px;
-      border: 2px solid rgba(0, 0, 0, 0.18);
-    }
-
-    .ind-btn {
-      height: 48px;
-      border-radius: 24px;
-      background: linear-gradient(180deg, #3f3f46, #18181b);
-      border: 2px solid #52525b;
-      color: #fafafa;
-      font-size: 12px;
-      font-weight: 800;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.2);
-      transition: all 0.08s;
-      outline: none;
-    }
-
-    .ind-btn:active, .ind-btn.pressed {
-      transform: translateY(2px);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), inset 0 2px 4px rgba(0, 0, 0, 0.6);
-      border-color: #27272a;
-      background: #09090b;
-    }
-
-    .ind-btn.btn-start {
-      background: linear-gradient(180deg, #16a34a, #14532d);
-      border-color: #22c55e;
-    }
-
-    .ind-btn.btn-horn {
-      background: linear-gradient(180deg, #ca8a04, #713f12);
-      border-color: #eab308;
-    }
-
-    .keyboard-hint {
-      margin-top: 10px;
-      font-size: 11px;
-      color: #27272a;
-      font-weight: 700;
-      text-align: center;
-      background: rgba(255, 255, 255, 0.2);
-      padding: 4px 8px;
-      border-radius: 6px;
-      width: 100%;
-    }
-
-    /* ===================================================
-       第 2 欄：天車工廠動態模擬 (Factory 2D Digital Twin)
-       =================================================== */
-    .factory-panel {
-      flex: 1.4;
-      min-width: 480px;
-      background: var(--panel-bg);
-      border-radius: 16px;
-      border: 1px solid var(--panel-border);
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-    }
-
-    .factory-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 1px solid var(--panel-border);
-      padding-bottom: 10px;
-      margin-bottom: 12px;
-    }
-
-    .factory-title {
-      font-size: 15px;
-      font-weight: 800;
-      color: #38bdf8;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .canvas-container {
-      position: relative;
-      width: 100%;
-      height: 480px;
-      background: var(--factory-bg);
-      border-radius: 10px;
-      overflow: hidden;
-      border: 2px solid #334155;
-    }
-
-    canvas#craneCanvas {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-
-    .factory-stats-bar {
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-      margin-top: 10px;
-      background: #09090b;
-      padding: 8px 12px;
-      border-radius: 8px;
-      font-size: 11.5px;
-      font-family: "Courier New", Courier, monospace;
-      border: 1px solid #27272a;
-    }
-
-    .stat-item {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-
-    .stat-val {
-      font-weight: bold;
-      color: #fbbf24;
-    }
-
-    /* ===================================================
-       第 3 欄：天車電控配電箱與接收主機 (Receiver Cabinet)
-       =================================================== */
-    .cabinet-panel {
-      flex: 1.1;
-      min-width: 380px;
-      background: var(--panel-bg);
-      border-radius: 16px;
-      border: 1px solid var(--panel-border);
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-    }
-
-    .cabinet-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 1px solid var(--panel-border);
-      padding-bottom: 8px;
-    }
-
-    .cabinet-title {
-      font-size: 15px;
-      font-weight: 800;
-      color: #a78bfa;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    /* 繼電器矩陣 (Relay Matrix K1~K9 + Brake Delay) */
-    .relays-grid {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 6px;
-      background: #09090b;
-      padding: 10px;
-      border-radius: 10px;
-      border: 1px solid #27272a;
-    }
-
-    .relay-card {
-      background: #18181b;
-      border: 1px solid #3f3f46;
-      border-radius: 6px;
-      padding: 8px 4px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      transition: all 0.1s;
-    }
-
-    .relay-card.active {
-      border-color: #22c55e;
-      background: #14532d;
-      box-shadow: 0 0 10px rgba(34, 197, 94, 0.4);
-    }
-
-    .relay-card.active.speed2 {
-      border-color: #38bdf8;
-      background: #0369a1;
-      box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
-    }
-
-    .relay-card.active.speed2 .relay-led {
-      background: #38bdf8;
-      box-shadow: 0 0 8px #38bdf8;
-    }
-
-    .relay-card.active.brake {
-      border-color: #f59e0b;
-      background: #78350f;
-      box-shadow: 0 0 10px rgba(245, 158, 11, 0.5);
-    }
-
-    .relay-card.active.brake .relay-led {
-      background: #f59e0b;
-      box-shadow: 0 0 8px #f59e0b;
-    }
-
-    .relay-card.active.estop-main {
-      border-color: #ef4444;
-      background: #7f1d1d;
-    }
-
-    .relay-id {
-      font-size: 10px;
-      font-weight: 900;
-      color: #94a3b8;
-    }
-
-    .relay-name {
-      font-size: 11px;
-      font-weight: 800;
-      color: #f4f4f5;
-    }
-
-    .relay-led {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--led-off);
-      transition: background 0.08s, box-shadow 0.08s;
-    }
-
-    .relay-card.active .relay-led {
-      background: var(--led-green);
-      box-shadow: 0 0 8px var(--led-green);
-    }
-
-    /* 看門狗計時器進度條 (Watchdog Gauge) */
-    .watchdog-container {
-      background: #09090b;
-      border: 1px solid #27272a;
-      border-radius: 8px;
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .watchdog-header {
-      display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-      font-weight: bold;
-    }
-
-    .watchdog-bar-bg {
-      width: 100%;
-      height: 10px;
-      background: #27272a;
-      border-radius: 5px;
-      overflow: hidden;
-      position: relative;
-    }
-
-    .watchdog-bar-fill {
-      height: 100%;
-      width: 100%;
-      background: #22c55e;
-      transition: width 0.05s linear, background-color 0.1s;
-    }
-
-    .watchdog-bar-fill.warning {
-      background: #eab308;
-    }
-
-    .watchdog-bar-fill.expired {
-      background: #ef4444;
-    }
-
-    /* 模擬控制按鈕 (干擾/斷訊) */
-    .controls-row {
-      display: flex;
-      gap: 8px;
-    }
-
-    .sim-btn {
-      flex: 1;
-      padding: 8px 10px;
-      border-radius: 6px;
-      font-size: 11.5px;
-      font-weight: bold;
-      border: 1px solid #52525b;
-      background: #27272a;
-      color: #f4f4f5;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      transition: background 0.1s;
-    }
-
-    .sim-btn:hover {
-      background: #3f3f46;
-    }
-
-    .sim-btn:active {
-      transform: translateY(1px);
-    }
-
-    /* 封包通訊終端日誌 (Packet Terminal) */
-    .packet-log {
-      height: 155px;
-      background: #09090b;
-      border-radius: 8px;
-      padding: 8px 10px;
-      font-family: "Courier New", Courier, monospace;
-      font-size: 11px;
-      overflow-y: auto;
-      color: #4ade80;
-      border: 1px solid #27272a;
-      line-height: 1.4;
-    }
-
-    .packet-entry {
-      margin-bottom: 3px;
-      border-bottom: 1px dashed #18181b;
-      padding-bottom: 1px;
-    }
-
-    .packet-entry.estop {
-      color: #f87171;
-      font-weight: bold;
-    }
-
-    .packet-entry.trip {
-      color: #fb923c;
-      font-weight: bold;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>天車遙控器模擬器</title>
+<meta name="claude:search" content="Interactive overhead crane remote control simulator in Traditional Chinese. A person arms a handheld pendant, drives a crane to lift a crate, and tests emergency stop, opposite-direction interlock, two-speed brake delay, lost-signal watchdog and CRC faults while watching relays and a packet log. Yellow and charcoal industrial look; also known as a pendant HMI or digital twin. All identifiers are demo values.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#fff,#16181a);--ink:light-dark(#17191c,#f3f1ea);--soft:light-dark(#55595f,#b3b2ab);
+  --line:light-dark(#c9cbcd,#3d4146);--band:light-dark(#ffc20e,#4d3c00);--on:#ffc20e;--red:light-dark(#c8141f,#ff6a66);
+  --wall:light-dark(#f4efe2,#24272b);--steel:light-dark(#a9a59a,#4a4f55);--floor:light-dark(#8c8a84,#34383c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+.in{max-width:1240px;margin:auto;padding:0 16px}
+h1{font-size:clamp(32px,4.4vw,46px);line-height:1.1;font-weight:900;margin:0}
+h2{font-size:22px;line-height:1.3;font-weight:700;margin:0}
+p{margin:0}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button:focus-visible{outline:3px solid #2f7df6;outline-offset:2px}
+.band{background:var(--band);padding:24px 0 28px}
+.band header{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:end;justify-content:space-between;margin-bottom:18px}
+.stage{display:grid;grid-template-columns:312px minmax(0,1fr);gap:20px}
+
+.pendant{background:#24272b;color:#f3f1ea;border-radius:34px;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:inset 0 0 0 4px #0d0e10}
+.lamps{display:flex;justify-content:space-between;font-size:14px}
+.lamps span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;margin-inline-end:7px;background:#4a4f55;vertical-align:-1px}
+.lamps .lit::before{background:#7dff8a}.lamps .fault::before{background:#ff3b38}
+#estop{touch-action:none;align-self:center;justify-self:center;width:104px;height:104px;border-radius:50%;border:9px solid #ffc20e;background:#d3202c;color:#fff;font-weight:700;font-size:19px;line-height:1.15;box-shadow:0 7px 0 #0d0e10}
+#estop[aria-pressed=true]{background:#8e0f18;box-shadow:none;transform:translateY(7px)}
+.oled{background:#050708;color:#8fdcff;border-radius:8px;padding:10px 12px;font:14px/1.45 ui-monospace,Menlo,Consolas,"Noto Sans TC",monospace;min-height:126px;display:flex;flex-direction:column;justify-content:space-between}
+.oled div{display:flex;justify-content:space-between;gap:8px}
+.oled b{font-size:18px;text-align:center}.oled p{min-height:41px}.oled.bad b{color:#ff7b78}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;
+  grid-template:"st ho sp" 54px "up no no" 27px "up no no" 17px "up we ea" 22px "dn we ea" 22px "dn so so" 17px "dn so so" 27px / 1fr 1fr 1fr}
+#START{grid-area:st}#HORN{grid-area:ho}#speed{grid-area:sp}#UP{grid-area:up}#DOWN{grid-area:dn}#NORTH{grid-area:no}#SOUTH{grid-area:so}#WEST{grid-area:we}#EAST{grid-area:ea}
+.keys button{padding:2px;word-break:keep-all;border:0;border-radius:12px;background:#e9e6dc;color:#17191c;font-weight:700;line-height:1.2;box-shadow:0 5px 0 #0d0e10;touch-action:none;-webkit-touch-callout:none}
+.keys small{display:block;font-size:13px;font-weight:500}
+.keys .down{transform:translateY(5px);box-shadow:none;background:#ffc20e;color:#17191c}
+.keys #START{background:#1b7f3b;color:#fff}.keys #START.down{background:#0f5a28;color:#fff}
+.keys #speed{background:#3a3f45;color:#f3f1ea}.keys #speed[aria-pressed=true]{background:#ffc20e;color:#17191c}
+
+.yard{background:var(--bg);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.yard svg{display:block;width:100%;height:auto}
+#scene{background:var(--wall);flex:1}
+.under{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;padding:14px 18px 16px;align-items:center}
+dl{margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 14px}
+dt{font-size:14px;color:var(--soft)}dd{margin:0;font-weight:700;font-size:19px;font-variant-numeric:tabular-nums}
+.bad-t{color:var(--red)}
+.hint{margin-top:8px;font-size:15px;color:var(--soft)}
+svg text{font:600 14px Barlow,"Noto Sans TC",sans-serif;fill:var(--ink)}
+
+.cab{padding:30px 0 40px}
+.cab .in{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px 36px}
+.head{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-bottom:12px}
+#rx{padding:3px 12px;border-radius:6px;font-weight:700;background:var(--line)}
+#rx.go{background:var(--on);color:#17191c}#rx.stop{background:#c8141f;color:#fff}
+#relays{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+#relays div{border:2px solid var(--line);border-radius:8px;padding:8px 4px;text-align:center;font-size:14px;line-height:1.3}
+#relays b{display:block;font-size:20px}
+#relays .on{background:var(--on);border-color:var(--on);color:#17191c}
+#relays .brk.on{background:#c8141f;border-color:#c8141f;color:#fff}
+.dog{margin-top:20px}
+.dog p{display:flex;justify-content:space-between;font-weight:700}
+.bar{height:16px;border-radius:4px;background:var(--line);overflow:hidden;margin:6px 0 8px}
+.bar i{display:block;height:100%;background:var(--ink)}.bar .low{background:#c8141f}
+.cnt{display:flex;flex-wrap:wrap;gap:2px 20px;font-size:15px;color:var(--soft)}.cnt b{color:var(--ink);font-variant-numeric:tabular-nums}
+.act{display:flex;flex-wrap:wrap;gap:8px}
+.act button{min-height:44px;padding:6px 14px;border-radius:8px;border:2px solid var(--ink);background:none;font-weight:700}
+.act button:hover{background:var(--ink);color:var(--bg)}
+.act.sm button{border-color:var(--line);font-weight:500}
+#log{height:262px;overflow-y:auto;margin:16px 0 0;padding:10px 12px;border:2px solid var(--line);border-radius:8px;list-style:none;font:14px/1.6 ui-monospace,Menlo,Consolas,"Noto Sans TC",monospace;overflow-wrap:anywhere}
+#log .ev{font-weight:700}#log .al{font-weight:700;color:var(--red)}
+.note{grid-column:1/-1;font-size:15px;color:var(--soft);border-top:1px solid var(--line);padding-top:14px}
+
+@media(max-width:900px){
+  .cab .in{grid-template-columns:minmax(0,1fr)}
+  .stage{grid-template-columns:276px minmax(0,1fr);gap:12px}
+  .pendant{border-radius:26px;padding:14px;align-self:start}
+  #scene{flex:1 1 0;height:0;min-height:220px}
+  .under{grid-template-columns:minmax(0,1fr);gap:8px;padding:10px 12px}
+  #plan{max-width:220px}dl{grid-template-columns:1fr 1fr}
+}
+@media(max-width:600px){
+  .in{padding:0 10px}.band{padding:12px 0 16px}.band header{margin-bottom:10px}h1{font-size:26px}.band header p{font-size:14px}
+  .stage{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px}
+  .pendant{padding:10px;gap:10px;border-radius:20px}
+  .keys{gap:8px}.keys small{display:none}.keys button{font-size:15px}
+  #estop{width:84px;height:84px;border-width:7px;font-size:16px}
+  .oled{font-size:13px;padding:8px}.oled b{font-size:15px}
+  .under{padding:8px}dl{gap:2px 6px}dt{font-size:13px}dd{font-size:15px}.hint{font-size:13px;line-height:1.4;min-height:55px;margin-top:4px}
+  #relays{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-height:520px) and (min-width:601px){
+  .band{padding:8px 0 10px}.band header{margin-bottom:6px}h1{font-size:22px}.band header p{font-size:14px}
+  .stage{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:10px}
+  .pendant{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);grid-template-rows:auto auto 1fr;gap:8px 12px;padding:12px;border-radius:22px}
+  .lamps,#estop,.oled{grid-column:1}.keys{grid-column:2;grid-row:1/4}.keys small{display:none}
+  #estop{width:88px;height:88px;border-width:7px;font-size:16px}.oled{font-size:13px;padding:6px 8px;min-height:112px}.oled b{font-size:15px}
+  #scene{flex:1 1 0;height:0;min-height:150px}#plan,.hint{display:none}
+  .under{grid-template-columns:minmax(0,1fr);padding:6px 12px}dl{grid-template-columns:1fr 1fr;gap:0 8px}dt{font-size:13px}dd{font-size:15px}
+}
+</style>
 </head>
 <body>
-
-  <header>
-    <h1>🕹️ 工業天車無線遙控系統 - 虛擬數位分身 (Virtual Machine)</h1>
-    <p class="subtitle">通用工業天車安全互鎖規範 (EN ISO 13849-1 / SIL2) + 接收機電控配電箱 + 2D 工廠實時動態模擬</p>
-  </header>
-
-  <div class="workspace">
-    <!-- ==============================================
-         欄位 1: 手持操作器 (Transmitter Pendant HMI)
-         ============================================== -->
-    <div class="remote-pendant">
-      <div class="remote-header">
-        <span class="brand-title">IND-HOIST // TX</span>
-        <div class="led-cluster">
-          <div class="led-box">
-            <div class="led-light" id="ledTx"></div>
-            <span>TX/RF</span>
-          </div>
-          <div class="led-box">
-            <div class="led-light" id="ledFault"></div>
-            <span>FAULT</span>
-          </div>
-        </div>
+<section class="band"><div class="in">
+  <header><h1>天車遙控器模擬器</h1><p>教學示範，識別碼與編號皆為虛構</p></header>
+  <div class="stage">
+    <div class="pendant">
+      <div class="lamps"><span id="ledTx">發射</span><span id="ledFault">故障</span></div>
+      <button id="estop" aria-pressed="false" aria-label="緊急停止，再按一次旋開復歸">STOP<br>Esc</button>
+      <div class="oled" id="oled">
+        <div><span>ID:DEMO</span><span>BAT:98%</span></div>
+        <b id="oT">[ STANDBY ]</b><p id="oD">PRESS [START] TO ARM</p>
+        <div><span id="oS">STANDBY</span><span id="oN">TX:#0</span></div>
       </div>
-
-      <!-- 緊急停止鈕 -->
-      <div class="estop-section">
-        <button class="estop-btn" id="btnEstop" title="點擊拍下急停 / 再次點擊旋開復歸 (快捷鍵: Esc)">
-          STOP
-        </button>
-        <span class="estop-label">EMERGENCY STOP (Esc)</span>
-      </div>
-
-      <!-- 128x64 點陣 OLED 螢幕模擬 -->
-      <div class="oled-bezel">
-        <div class="oled-screen" id="oledScreen">
-          <div class="oled-row">
-            <span>ID:SYS1</span>
-            <span id="oledBat">BAT:98%</span>
-          </div>
-          <div class="oled-title" id="oledTitle">[ STANDBY ]</div>
-          <div class="oled-detail" id="oledDetail">
-            PRESS [START] TO ARM<br>
-            OUTPUTS DISABLED
-          </div>
-          <div class="oled-row">
-            <span id="oledState">STATE: STANDBY</span>
-            <span id="oledPktCount">TX:#0</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- 二速檔位切換按鍵 (2-Speed Detent Selector) -->
-      <div style="width:100%; display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; padding:0 4px;">
-        <span style="font-size:11px; font-weight:800; color:#18181b;">按鍵行程 (Detent):</span>
-        <button id="btnSpeedToggle" style="background:#18181b; color:#4ade80; border:1px solid #3f3f46; border-radius:12px; padding:3px 10px; font-size:11px; font-weight:bold; cursor:pointer;" title="點擊切換一速/二速，或按住 Shift 鍵切換二速">
-          一段速 (SLOW)
-        </button>
-      </div>
-
-      <!-- 8大按鈕操作區 (6 動作 + 2 輔助) -->
-      <div class="button-grid">
-        <button class="ind-btn btn-start" id="btnStart" title="Enter 鍵">🟢 START (Enter)</button>
-        <button class="ind-btn btn-horn" id="btnHorn" title="H 鍵">🔔 HORN (H)</button>
-
-        <button class="ind-btn" id="btnUp" title="W 鍵 / 上方向鍵">▲ UP (W)</button>
-        <button class="ind-btn" id="btnDown" title="S 鍵 / 下方向鍵">▼ DOWN (S)</button>
-
-        <button class="ind-btn" id="btnWest" title="A 鍵 / 左方向鍵">◀ WEST (A)</button>
-        <button class="ind-btn" id="btnEast" title="D 鍵 / 右方向鍵">▶ EAST (D)</button>
-
-        <button class="ind-btn" id="btnNorth" title="PageUp 鍵">▲ NORTH (PgUp)</button>
-        <button class="ind-btn" id="btnSouth" title="PageDown 鍵">▼ SOUTH (PgDn)</button>
-      </div>
-
-      <div class="keyboard-hint">
-        ⌨️ 熱鍵：WASD 移動、按住 Shift 切換【二段全速】、Enter 開機、Esc 急停
-      </div>
+      <div class="keys" id="keys"></div>
     </div>
-
-    <!-- ==============================================
-         欄位 2: 2D 工廠動態天車模擬 (Virtual Crane Factory)
-         ============================================== -->
-    <div class="factory-panel">
-      <div class="factory-header">
-        <div class="factory-title">
-          <span>🏭 工廠天車即時動態 (Digital Twin Simulation)</span>
-        </div>
-        <div style="display:flex; align-items:center; gap:8px;">
-          <button class="sim-btn" id="btnToggleSound" style="padding:4px 8px; font-size:11px;">
-            🔊 蜂鳴音效: 開啟
-          </button>
-          <button class="sim-btn" id="btnResetCargo" style="padding:4px 8px; font-size:11px;">
-            🔄 重置鋼卷貨物
-          </button>
-        </div>
-      </div>
-
-      <div class="canvas-container">
-        <canvas id="craneCanvas" width="600" height="480"></canvas>
-      </div>
-
-      <div class="factory-stats-bar">
-        <div class="stat-item">小車 (X): <span class="stat-val" id="statTrolleyX">300.0 mm</span></div>
-        <div class="stat-item">吊鉤 (Y): <span class="stat-val" id="statHookY">320.0 mm</span></div>
-        <div class="stat-item">檔位: <span class="stat-val" id="statSpeedMode" style="color:#4ade80;">1速 (慢速)</span></div>
-        <div class="stat-item">極限開關: <span class="stat-val" id="statLimitSwitch" style="color:#22c55e;">NORMAL</span></div>
-      </div>
-    </div>
-
-    <!-- ==============================================
-         欄位 3: 接收主機電控配電箱 (Crane Receiver Cabinet)
-         ============================================== -->
-    <div class="cabinet-panel">
-      <div class="cabinet-header">
-        <div class="cabinet-title">
-          <span>⚡ 天車電控配電箱 (RX Receiver Cabinet)</span>
-        </div>
-        <span id="rxStatusBadge" style="font-size:11px; font-weight:bold; background:#3f3f46; padding:2px 8px; border-radius:10px;">
-          DISENGAGED
-        </span>
-      </div>
-
-      <!-- 繼電器狀態 (Relay Outputs) -->
-      <div style="font-size:12px; font-weight:bold; color:#cbd5e1; display:flex; justify-content:space-between;">
-        <span>繼電器接點輸出 (K1 ~ K9 + 煞車延遲保護)</span>
-        <span style="font-size:11px; color:#94a3b8;">雙重互鎖防呆</span>
-      </div>
-
-      <div class="relays-grid">
-        <div class="relay-card" id="relay-K1">
-          <span class="relay-id">K1</span>
-          <div class="relay-led"></div>
-          <span class="relay-name">UP (升)</span>
-        </div>
-        <div class="relay-card" id="relay-K2">
-          <span class="relay-id">K2</span>
-          <div class="relay-led"></div>
-          <span class="relay-name">DOWN (降)</span>
-        </div>
-        <div class="relay-card" id="relay-K3">
-          <span class="relay-id">K3</span>
-          <div class="relay-led"></div>
-          <span class="relay-name">EAST (東)</span>
-        </div>
-        <div class="relay-card" id="relay-K4">
-          <span class="relay-id">K4</span>
-          <div class="relay-led"></div>
-          <span class="relay-name">WEST (西)</span>
-        </div>
-        <div class="relay-card" id="relay-K5">
-          <span class="relay-id">K5</span>
-          <div class="relay-led"></div>
-          <span class="relay-name">NORTH (北)</span>
-        </div>
-        <div class="relay-card" id="relay-K6">
-          <span class="relay-id">K6</span>
-          <div class="relay-led"></div>
-          <span class="relay-name">SOUTH (南)</span>
-        </div>
-        <div class="relay-card" id="relay-K7">
-          <span class="relay-id">K7</span>
-          <div class="relay-led"></div>
-          <span class="relay-name">HORN (電笛)</span>
-        </div>
-        <div class="relay-card" id="relay-K8">
-          <span class="relay-id">K8</span>
-          <div class="relay-led"></div>
-          <span class="relay-name">MAIN (主開關)</span>
-        </div>
-        <div class="relay-card speed2" id="relay-K9">
-          <span class="relay-id">K9</span>
-          <div class="relay-led"></div>
-          <span class="relay-name">SPEED 2 (二速)</span>
-        </div>
-        <div class="relay-card brake" id="relay-BK">
-          <span class="relay-id">BK</span>
-          <div class="relay-led"></div>
-          <span class="relay-name">BRAKE (煞車)</span>
-        </div>
-      </div>
-
-      <!-- 看門狗計時器 (Watchdog Timer - 500ms Fail-Safe) -->
-      <div class="watchdog-container">
-        <div class="watchdog-header">
-          <span>🛡️ RF 斷訊安全看門狗 (500ms Fail-Safe)</span>
-          <span id="watchdogMs">500 ms</span>
-        </div>
-        <div class="watchdog-bar-bg">
-          <div class="watchdog-bar-fill" id="watchdogFill"></div>
-        </div>
-        <div style="display:flex; justify-content:space-between; font-size:10.5px; color:#94a3b8;">
-          <span>已收封包: <strong id="rxPktCount" style="color:#f4f4f5;">0</strong></span>
-          <span>CRC 錯誤: <strong id="rxCrcErrors" style="color:#f4f4f5;">0</strong></span>
-          <span>超時跳脫: <strong id="rxTimeoutCount" style="color:#ef4444;">0</strong></span>
-        </div>
-      </div>
-
-      <!-- 模擬故障注入控制 (Failure Injection) -->
-      <div class="controls-row">
-        <button class="sim-btn" id="btnDropPackets">
-          📡 模擬斷訊 1 秒 (驗證跳脫)
-        </button>
-        <button class="sim-btn" id="btnCorruptCrc">
-          💥 注入 CRC 干擾 1 秒 (驗證停機)
-        </button>
-      </div>
-
-      <!-- 實時接收與事件日誌 -->
-      <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:bold;">
-        <span>📜 RF 接收監控日誌</span>
-        <button style="background:none; border:none; color:#fbbf24; cursor:pointer; font-size:11px;" onclick="clearLog()">清空日誌</button>
-      </div>
-
-      <div class="packet-log" id="packetLog">
-        <div class="packet-entry">[SYSTEM BOOT] 接收機韌體引擎已初始化，等待發射器 ARM 連線...</div>
+    <div class="yard">
+      <svg id="scene" viewBox="0 0 760 430" preserveAspectRatio="xMidYMax slice" role="img" aria-label="天車側視圖：小車、吊鉤與貨物">
+        <g fill="none" stroke="var(--steel)" stroke-width="3" opacity=".45"><path d="M40 28H720M40 12L108 28 176 12 244 28 312 12 380 28 448 12 516 28 584 12 652 28 720 12"/></g>
+        <g fill="var(--steel)" opacity=".3"><path d="M120 150h100v110H120zM330 150h100v110H330zM540 150h100v110H540z"/></g>
+        <path d="M14 0h26v392H14zM720 0h26v392h-26z" fill="var(--steel)"/>
+        <path d="M0 392h760v38H0z" fill="var(--floor)"/>
+        <path d="M60 398h640" stroke="#ffc20e" stroke-width="5" stroke-dasharray="26 16"/>
+        <path d="M30 62h700v34H30z" fill="#ffc20e"/><path d="M30 62h700v6H30zM30 90h700v6H30z" fill="#17191c"/>
+        <text x="60" y="84" style="fill:#17191c;font-weight:700">DEMO-01</text>
+        <text x="60" y="421" style="fill:#fff">示範作業區</text>
+        <g id="load"><rect x="-40" width="80" height="56" fill="#b5793f"/><path d="M-40 0h80v9h-80zM-40 47h80v9h-80zM-40 0h9v56h-9zM31 0h9v56h-9z" fill="#865326"/><path d="M-29 46L29 10" stroke="#865326" stroke-width="8"/></g>
+        <path id="rope" stroke="var(--ink)" stroke-width="2.5" fill="none"/>
+        <g id="trolley"><circle id="glow" cy="26" r="24" fill="#ff8a00" opacity="0"/><path d="M-9 34a9 9 0 0118 0z" fill="#ff8a00"/><rect x="-40" y="34" width="80" height="25" rx="3" fill="#2d3136" stroke="var(--steel)" stroke-width="2"/><rect x="-20" y="39" width="40" height="15" fill="#8c9197"/><circle cx="-28" cy="61" r="6" fill="#8c9197"/><circle cx="28" cy="61" r="6" fill="#8c9197"/><rect id="limit" x="-34" y="96" width="9" height="17" fill="#8c9197"/></g>
+        <g id="hook"><rect id="block" x="-15" width="30" height="19" rx="4" fill="#ffc20e" stroke="#17191c" stroke-width="2.5"/><path d="M0 19v7a7 7 0 11-7 7" fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/></g>
+      </svg>
+      <div class="under">
+        <svg id="plan" viewBox="0 0 190 116" role="img" aria-label="俯視圖：大車南北位置"><rect x="16" y="2" width="172" height="112" fill="var(--wall)" stroke="var(--steel)" stroke-width="3"/><text x="0" y="18">北</text><text x="0" y="110">南</text><rect id="pLoad" x="-9" y="-8" width="18" height="16" fill="#b5793f"/><g id="pBridge"><rect x="18" y="-4" width="168" height="8" fill="#ffc20e" stroke="#17191c"/><rect id="pTrolley" x="-7" y="-7" width="14" height="14" fill="#2d3136" stroke="#ffc20e"/></g></svg>
+        <div><dl><div><dt>小車東西</dt><dd id="sX"></dd></div><div><dt>吊鉤高度</dt><dd id="sY"></dd></div><div><dt>檔位</dt><dd id="sV"></dd></div><div><dt>上極限</dt><dd id="sL"></dd></div></dl>
+        <p class="hint" id="hint"></p></div>
       </div>
     </div>
   </div>
+</div></section>
 
-  <script>
-    // ==========================================
-    // 協定與常數定義 (與 include/protocol.h 嚴格同步)
-    // ==========================================
-    const PROTOCOL_SYNC1 = 0x53; // 'S'
-    const PROTOCOL_SYNC2 = 0x45; // 'E'
-    const SYSTEM_ID = 0x53595331; // "SYS1"
+<section class="cab"><div class="in">
+  <div>
+    <div class="head"><h2>接收機繼電器</h2><span id="rx"></span></div>
+    <div id="relays"></div>
+    <div class="dog"><p><span>斷訊看門狗</span><span id="wMs"></span></p><div class="bar"><i id="wBar"></i></div>
+      <div class="cnt"><span>已收封包 <b id="cOk">0</b></span><span>CRC 錯誤 <b id="cCrc">0</b></span><span>超時跳脫 <b id="cTrip">0</b></span></div></div>
+  </div>
+  <div>
+    <div class="head"><h2>故障測試與紀錄</h2></div>
+    <div class="act"><button id="fDrop">斷訊 1 秒</button><button id="fCrc">CRC 干擾 1 秒</button><button id="fLock">升降同按 1 秒</button></div>
+    <ul id="log" tabindex="0" aria-label="封包與事件紀錄"></ul>
+    <div class="act sm" style="margin-top:10px"><button id="reset">貨物歸位</button><button id="sound" aria-pressed="true">音效：開</button><button id="clear">清空紀錄</button></div>
+  </div>
+  <p class="note">斷訊超過 500 ms 會切斷所有輸出，需重按 START。二段速降回一段速時，動作接點先斷開 1 秒再吸合。視窗失去焦點時，所有按鍵自動放開。本頁不會連線或控制任何實際設備。</p>
+</div></section>
 
-    const PKT_HEARTBEAT = 0x01;
-    const PKT_COMMAND   = 0x02;
-    const PKT_ESTOP     = 0xFF;
+<script>
+{
+const $ = id => document.getElementById(id);
 
-    const STATE_STANDBY   = 0;
-    const STATE_ARMED     = 1;
-    const STATE_OPERATING = 2;
-    const STATE_ESTOP     = 3;
-    const STATE_ERROR     = 4;
+// ---- 協定：位元定義對應 include/protocol.h；配對碼與同步位元組為示範值，非韌體實際值 ----
+const SYNC = [0xAA, 0x55], DEMO_ID = 0x44454D4F; // "DEMO"
+const PKT = {HB: 0x01, CMD: 0x02, ESTOP: 0xFF};
+const ST = {STANDBY: 0, ARMED: 1, OPERATING: 2, ESTOP: 3, ERROR: 4};
+const B = {UP: 1, DOWN: 2, EAST: 4, WEST: 8, SOUTH: 16, NORTH: 32, START: 64, HORN: 128, ESTOP: 256, SPEED2: 1 << 15};
+const SECOND = {UP: 1 << 9, DOWN: 1 << 10, EAST: 1 << 11, WEST: 1 << 12, SOUTH: 1 << 13, NORTH: 1 << 14};
+const SECOND_ANY = Object.values(SECOND).reduce((a, b) => a | b, B.SPEED2);
+const R = {UP: 1, DOWN: 2, EAST: 4, WEST: 8, NORTH: 16, SOUTH: 32, HORN: 64, MAIN: 128, SPEED2: 256, BRAKE: 512};
+const DIRS = ['UP', 'DOWN', 'EAST', 'WEST', 'NORTH', 'SOUTH'];
+const PAIRS = [['UP', 'DOWN'], ['EAST', 'WEST'], ['NORTH', 'SOUTH']];
+const MOTION = DIRS.reduce((m, d) => m | B[d], 0);
 
-    const BTN_UP    = 1 << 0;
-    const BTN_DOWN  = 1 << 1;
-    const BTN_EAST  = 1 << 2;
-    const BTN_WEST  = 1 << 3;
-    const BTN_SOUTH = 1 << 4;
-    const BTN_NORTH = 1 << 5;
-    const BTN_START = 1 << 6;
-    const BTN_HORN  = 1 << 7;
-    const BTN_ESTOP = 1 << 8;
-    const BTN_UP_2    = 1 << 9;
-    const BTN_DOWN_2  = 1 << 10;
-    const BTN_EAST_2  = 1 << 11;
-    const BTN_WEST_2  = 1 << 12;
-    const BTN_SOUTH_2 = 1 << 13;
-    const BTN_NORTH_2 = 1 << 14;
-    const BTN_SPEED2  = 1 << 15;
+function crc16(bytes) { // CRC16-CCITT
+  let c = 0xFFFF;
+  for (const b of bytes) { c ^= b << 8; for (let j = 0; j < 8; j++) c = (c & 0x8000 ? (c << 1) ^ 0x1021 : c << 1) & 0xFFFF; }
+  return c;
+}
+// 對向互鎖：兩者同按即雙向全斷
+function interlock(mask) {
+  let error = false;
+  for (const [a, b] of PAIRS) if (mask & B[a] && mask & B[b]) { mask &= ~(B[a] | B[b]); error = true; }
+  return {mask, error};
+}
 
-    const RELAY_UP    = 1 << 0;
-    const RELAY_DOWN  = 1 << 1;
-    const RELAY_EAST  = 1 << 2;
-    const RELAY_WEST  = 1 << 3;
-    const RELAY_NORTH = 1 << 4;
-    const RELAY_SOUTH = 1 << 5;
-    const RELAY_HORN  = 1 << 6;
-    const RELAY_MAIN  = 1 << 7;
-    const RELAY_SPEED_2     = 1 << 8;
-    const RELAY_BRAKE_DELAY = 1 << 9;
+// ---- 紀錄：相同封包併為一列 ----
+let lastRow = null;
+function log(text, cls = '', key = '') {
+  const box = $('log'), stick = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  if (key && lastRow?.key === key) lastRow.el.textContent = `${text} ×${++lastRow.n}`;
+  else {
+    const el = document.createElement('li');
+    el.className = cls; el.textContent = text; box.append(el);
+    lastRow = {key, el, n: 1};
+    while (box.children.length > 80) box.firstChild.remove();
+  }
+  if (stick) box.scrollTop = box.scrollHeight;
+}
 
-    const RX_DISENGAGED = 0;
-    const RX_ENGAGED    = 1;
-    const RX_ESTOP      = 2;
-    const RX_LOST_LINK  = 3;
-
-    // CRC16-CCITT 計算 (與 protocol.h 100% 同步)
-    function calculateCRC16(buffer) {
-      let crc = 0xFFFF;
-      for (let i = 0; i < buffer.length; i++) {
-        crc ^= (buffer[i] << 8);
-        for (let j = 0; j < 8; j++) {
-          if (crc & 0x8000) {
-            crc = ((crc << 1) ^ 0x1021) & 0xFFFF;
-          } else {
-            crc = (crc << 1) & 0xFFFF;
-          }
-        }
-      }
-      return crc;
+// ---- 接收機：對應 include/receiver.h ----
+const rx = {
+  state: 'IDLE', relays: 0, last: 0, ok: 0, crc: 0, trips: 0, was2: false, brakeUntil: 0,
+  cut(state) { this.state = state; this.relays = 0; this.was2 = false; this.brakeUntil = 0; },
+  receive(p, now, atTop) {
+    if (p.sync[0] !== SYNC[0] || p.sync[1] !== SYNC[1] || p.id !== DEMO_ID) return;
+    if (crc16(p.bytes) !== p.crc) { this.crc++; if (this.state === 'ON') this.relays = R.MAIN; return; }
+    this.last = now; this.ok++;
+    if (p.type === PKT.ESTOP || p.mask & B.ESTOP) { this.cut('ESTOP'); return; }
+    if (this.state !== 'ON') {
+      if (!(p.mask & B.START) || p.mask & (MOTION | SECOND_ANY)) { this.relays = 0; return; } // START 夾帶動作時拒絕
+      this.state = 'ON'; log('主接觸器吸合，系統就緒', 'ev');
     }
-
-    // ==========================================
-    // 音效產生器 (Web Audio API 合成音)
-    // ==========================================
-    class SoundEngine {
-      constructor() {
-        this.ctx = null;
-        this.enabled = true;
-        this.hornOsc = null;
-      }
-
-      init() {
-        if (!this.ctx) {
-          const AudioContext = window.AudioContext || window.webkitAudioContext;
-          this.ctx = new AudioContext();
-        }
-      }
-
-      startHorn() {
-        if (!this.enabled) return;
-        this.init();
-        if (this.hornOsc) return;
-        try {
-          this.hornOsc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
-          this.hornOsc.type = 'sawtooth';
-          this.hornOsc.frequency.setValueAtTime(420, this.ctx.currentTime); // 工業蜂鳴頻率
-          gain.gain.setValueAtTime(0.08, this.ctx.currentTime);
-          this.hornOsc.connect(gain);
-          gain.connect(this.ctx.destination);
-          this.hornOsc.start();
-        } catch(e) {}
-      }
-
-      stopHorn() {
-        if (this.hornOsc) {
-          try {
-            this.hornOsc.stop();
-            this.hornOsc.disconnect();
-          } catch(e) {}
-          this.hornOsc = null;
-        }
-      }
-
-      playClick() {
-        if (!this.enabled) return;
-        this.init();
-        try {
-          const osc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
-          osc.type = 'square';
-          osc.frequency.setValueAtTime(800, this.ctx.currentTime);
-          gain.gain.setValueAtTime(0.03, this.ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.05);
-          osc.connect(gain);
-          gain.connect(this.ctx.destination);
-          osc.start();
-          osc.stop(this.ctx.currentTime + 0.05);
-        } catch(e) {}
-      }
+    const m = interlock(p.mask).mask, moving = (m & MOTION) !== 0, fast = moving && (p.mask & SECOND_ANY) !== 0;
+    if (this.was2 && moving && !fast) { this.brakeUntil = now + 1000; log('降速緩衝：動作接點斷開 1 秒', 'ev'); }
+    this.was2 = fast;
+    let out = R.MAIN;
+    if (moving && !fast && now < this.brakeUntil) out |= R.BRAKE;
+    else {
+      for (const d of DIRS) if (m & B[d] && !(d === 'UP' && atTop)) out |= R[d];
+      if (fast && !(m & B.UP && atTop)) out |= R.SPEED2;
     }
-
-    const sound = new SoundEngine();
-
-    // ==========================================
-    // 發射端狀態機 (Transmitter State Machine)
-    // ==========================================
-    let txState = STATE_STANDBY;
-    let rawMask = 0;
-    let isEstopLocked = false;
-    let txPacketSeq = 0;
-    let txDropUntilMs = 0;
-    let injectCrcUntilMs = 0;
-    let isSpeed2Locked = false;
-    let isShiftPressed = false;
-
-    // DOM 元素快取
-    const ledTx = document.getElementById('ledTx');
-    const ledFault = document.getElementById('ledFault');
-    const btnEstop = document.getElementById('btnEstop');
-    const btnSpeedToggle = document.getElementById('btnSpeedToggle');
-    const oledTitle = document.getElementById('oledTitle');
-    const oledDetail = document.getElementById('oledDetail');
-    const oledState = document.getElementById('oledState');
-    const oledPktCount = document.getElementById('oledPktCount');
-    const packetLog = document.getElementById('packetLog');
-
-    // 天車配電箱 DOM
-    const rxStatusBadge = document.getElementById('rxStatusBadge');
-    const watchdogMsLabel = document.getElementById('watchdogMs');
-    const watchdogFill = document.getElementById('watchdogFill');
-    const rxPktCountLabel = document.getElementById('rxPktCount');
-    const rxCrcErrorsLabel = document.getElementById('rxCrcErrors');
-    const rxTimeoutCountLabel = document.getElementById('rxTimeoutCount');
-
-    // 工廠動態 DOM
-    const statTrolleyX = document.getElementById('statTrolleyX');
-    const statHookY = document.getElementById('statHookY');
-    const statSpeedMode = document.getElementById('statSpeedMode');
-    const statLimitSwitch = document.getElementById('statLimitSwitch');
-
-    const relayCards = {
-      K1: document.getElementById('relay-K1'),
-      K2: document.getElementById('relay-K2'),
-      K3: document.getElementById('relay-K3'),
-      K4: document.getElementById('relay-K4'),
-      K5: document.getElementById('relay-K5'),
-      K6: document.getElementById('relay-K6'),
-      K7: document.getElementById('relay-K7'),
-      K8: document.getElementById('relay-K8'),
-      K9: document.getElementById('relay-K9'),
-      BK: document.getElementById('relay-BK'),
-    };
-
-    function updateSpeedToggleUI() {
-      const isSpeed2 = isSpeed2Locked || isShiftPressed;
-      if (isSpeed2) {
-        btnSpeedToggle.textContent = "二段速 (FAST)";
-        btnSpeedToggle.style.color = "#38bdf8";
-        btnSpeedToggle.style.borderColor = "#38bdf8";
-        btnSpeedToggle.style.boxShadow = "0 0 8px rgba(56, 189, 248, 0.4)";
-      } else {
-        btnSpeedToggle.textContent = "一段速 (SLOW)";
-        btnSpeedToggle.style.color = "#4ade80";
-        btnSpeedToggle.style.borderColor = "#3f3f46";
-        btnSpeedToggle.style.boxShadow = "none";
-      }
-    }
-
-    btnSpeedToggle.addEventListener('click', () => {
-      isSpeed2Locked = !isSpeed2Locked;
-      updateSpeedToggleUI();
-      sound.playClick();
-      evaluateTxState();
-    });
-
-    // 按鍵映射綁定
-    const buttons = [
-      { id: 'btnStart', mask: BTN_START },
-      { id: 'btnHorn',  mask: BTN_HORN },
-      { id: 'btnUp',    mask: BTN_UP },
-      { id: 'btnDown',  mask: BTN_DOWN },
-      { id: 'btnWest',  mask: BTN_WEST },
-      { id: 'btnEast',  mask: BTN_EAST },
-      { id: 'btnNorth', mask: BTN_NORTH },
-      { id: 'btnSouth', mask: BTN_SOUTH },
-    ];
-
-    buttons.forEach(btn => {
-      const el = document.getElementById(btn.id);
-      const press = () => {
-        rawMask |= btn.mask;
-        el.classList.add('pressed');
-        sound.playClick();
-        if (btn.mask === BTN_HORN) sound.startHorn();
-        evaluateTxState();
-      };
-      const release = () => {
-        rawMask &= ~btn.mask;
-        el.classList.remove('pressed');
-        if (btn.mask === BTN_HORN) sound.stopHorn();
-        evaluateTxState();
-      };
-      el.addEventListener('mousedown', press);
-      el.addEventListener('mouseup', release);
-      el.addEventListener('mouseleave', release);
-      el.addEventListener('touchstart', (e) => { e.preventDefault(); press(); });
-      el.addEventListener('touchend', (e) => { e.preventDefault(); release(); });
-    });
-
-    // 鍵盤操作支援
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Shift') {
-        isShiftPressed = true;
-        updateSpeedToggleUI();
-        evaluateTxState();
-        return;
-      }
-      if (e.repeat) return;
-      const key = e.key.toLowerCase();
-      let handled = true;
-
-      if (key === 'escape' || key === ' ') {
-        toggleEstop();
-      } else if (key === 'enter') {
-        pressVirtualBtn('btnStart', BTN_START);
-      } else if (key === 'h') {
-        pressVirtualBtn('btnHorn', BTN_HORN);
-        sound.startHorn();
-      } else if (key === 'w' || key === 'arrowup') {
-        pressVirtualBtn('btnUp', BTN_UP);
-      } else if (key === 's' || key === 'arrowdown') {
-        pressVirtualBtn('btnDown', BTN_DOWN);
-      } else if (key === 'a' || key === 'arrowleft') {
-        pressVirtualBtn('btnWest', BTN_WEST);
-      } else if (key === 'd' || key === 'arrowright') {
-        pressVirtualBtn('btnEast', BTN_EAST);
-      } else if (key === 'pageup') {
-        pressVirtualBtn('btnNorth', BTN_NORTH);
-      } else if (key === 'pagedown') {
-        pressVirtualBtn('btnSouth', BTN_SOUTH);
-      } else {
-        handled = false;
-      }
-      if (handled) e.preventDefault();
-    });
-
-    window.addEventListener('keyup', (e) => {
-      if (e.key === 'Shift') {
-        isShiftPressed = false;
-        updateSpeedToggleUI();
-        evaluateTxState();
-        return;
-      }
-      const key = e.key.toLowerCase();
-      if (key === 'enter') {
-        releaseVirtualBtn('btnStart', BTN_START);
-      } else if (key === 'h') {
-        releaseVirtualBtn('btnHorn', BTN_HORN);
-        sound.stopHorn();
-      } else if (key === 'w' || key === 'arrowup') {
-        releaseVirtualBtn('btnUp', BTN_UP);
-      } else if (key === 's' || key === 'arrowdown') {
-        releaseVirtualBtn('btnDown', BTN_DOWN);
-      } else if (key === 'a' || key === 'arrowleft') {
-        releaseVirtualBtn('btnWest', BTN_WEST);
-      } else if (key === 'd' || key === 'arrowright') {
-        releaseVirtualBtn('btnEast', BTN_EAST);
-      } else if (key === 'pageup') {
-        releaseVirtualBtn('btnNorth', BTN_NORTH);
-      } else if (key === 'pagedown') {
-        releaseVirtualBtn('btnSouth', BTN_SOUTH);
-      }
-    });
-
-    function pressVirtualBtn(id, mask) {
-      rawMask |= mask;
-      document.getElementById(id).classList.add('pressed');
-      evaluateTxState();
-    }
-
-    function releaseVirtualBtn(id, mask) {
-      rawMask &= ~mask;
-      document.getElementById(id).classList.remove('pressed');
-      evaluateTxState();
-    }
-
-    function toggleEstop() {
-      isEstopLocked = !isEstopLocked;
-      btnEstop.classList.toggle('locked', isEstopLocked);
-      sound.playClick();
-      evaluateTxState();
-    }
-
-    btnEstop.addEventListener('click', toggleEstop);
-
-    // 評估發射端安全互鎖與 OLED
-    function evaluateTxState() {
-      let interlockError = false;
-      let effectiveMask = rawMask;
-
-      if (isEstopLocked) {
-        txState = STATE_ESTOP;
-        effectiveMask = BTN_ESTOP;
-      } else {
-        // 對向互鎖防呆 (Interlock Inhibition)
-        if ((rawMask & BTN_UP) && (rawMask & BTN_DOWN)) {
-          interlockError = true;
-          effectiveMask &= ~(BTN_UP | BTN_DOWN);
-        }
-        if ((rawMask & BTN_EAST) && (rawMask & BTN_WEST)) {
-          interlockError = true;
-          effectiveMask &= ~(BTN_EAST | BTN_WEST);
-        }
-        if ((rawMask & BTN_NORTH) && (rawMask & BTN_SOUTH)) {
-          interlockError = true;
-          effectiveMask &= ~(BTN_NORTH | BTN_SOUTH);
-        }
-
-        if (txState === STATE_ESTOP) {
-          txState = STATE_STANDBY;
-        } else if (txState === STATE_STANDBY) {
-          if (rawMask & BTN_START) {
-            txState = STATE_ARMED;
-          }
-        } else {
-          if (interlockError) {
-            txState = STATE_ERROR;
-          } else if ((effectiveMask & ~(BTN_START | BTN_HORN)) !== 0) {
-            txState = STATE_OPERATING;
-          } else {
-            txState = STATE_ARMED;
-          }
-        }
-      }
-
-      updateTxOled(interlockError);
-    }
-
-    function updateTxOled(interlockError) {
-      ledFault.classList.toggle('active-red', isEstopLocked || interlockError);
-
-      if (isEstopLocked) {
-        oledTitle.textContent = "! E-STOP !";
-        oledTitle.style.color = "#ef4444";
-        oledDetail.innerHTML = "OUTPUTS CUT OFF<br>ROTATE TO RELEASE";
-        oledState.textContent = "STATE: EMERGENCY";
-      } else if (interlockError) {
-        oledTitle.textContent = "! INTERLOCK !";
-        oledTitle.style.color = "#ef4444";
-        oledDetail.innerHTML = "OPPOSITE KEYS PRESSED<br>OUTPUT INHIBITED";
-        oledState.textContent = "STATE: ERROR";
-      } else if (txState === STATE_STANDBY) {
-        oledTitle.textContent = "[ STANDBY ]";
-        oledTitle.style.color = "var(--oled-blue)";
-        oledDetail.innerHTML = "PRESS [START] TO ARM<br>LINK IDLE";
-        oledState.textContent = "STATE: STANDBY";
-      } else {
-        oledTitle.textContent = "[ ARMED / READY ]";
-        oledTitle.style.color = "#22c55e";
-
-        const isSpeed2 = isSpeed2Locked || isShiftPressed;
-        const speedTag = isSpeed2 ? " [2速]" : " [1速]";
-        const moves = [];
-        if (rawMask & BTN_UP) moves.push("UP (升)" + speedTag);
-        if (rawMask & BTN_DOWN) moves.push("DOWN (降)" + speedTag);
-        if (rawMask & BTN_EAST) moves.push("EAST (東)" + speedTag);
-        if (rawMask & BTN_WEST) moves.push("WEST (西)" + speedTag);
-        if (rawMask & BTN_NORTH) moves.push("NORTH (北)" + speedTag);
-        if (rawMask & BTN_SOUTH) moves.push("SOUTH (南)" + speedTag);
-        if (rawMask & BTN_HORN) moves.push("HORN (鳴笛)");
-
-        oledDetail.innerHTML = moves.length > 0 ? "CMD: " + moves.join(" + ") : (isSpeed2 ? "READY // [2-SPEED FAST]" : "AWAITING MOTION KEY...");
-        oledState.textContent = moves.length > 0 ? (isSpeed2 ? "STATE: OPERATING (2速)" : "STATE: OPERATING (1速)") : "STATE: ARMED";
-      }
-    }
-
-    // ==========================================
-    // 天車接收主機引擎 (Crane Receiver Engine)
-    // 嚴格對應 include/receiver.h
-    // ==========================================
-    class CraneReceiverEngine {
-      constructor(expectedSystemId = SYSTEM_ID, watchdogTimeoutMs = 500) {
-        this.systemId = expectedSystemId;
-        this.watchdogTimeoutMs = watchdogTimeoutMs;
-        this.state = RX_DISENGAGED;
-        this.relays = 0;
-        this.lastPacketTimeMs = 0;
-        this.packetsReceived = 0;
-        this.crcErrors = 0;
-        this.watchdogTrips = 0;
-        this.wasSpeed2Active = false;
-        this.brakeDelayUntilMs = 0;
-      }
-
-      processPacket(pkt, nowMs, upperLimitSensor = false) {
-        // 1. 同步標頭
-        if (pkt.sync1 !== PROTOCOL_SYNC1 || pkt.sync2 !== PROTOCOL_SYNC2) return false;
-        // 2. 系統識別碼配對
-        if (pkt.systemId !== this.systemId) return false;
-        // 3. CRC16 校驗
-        if (pkt.calculatedCrc !== pkt.checksum) {
-          this.crcErrors++;
-          // 工業安全防暴衝：收到錯誤校驗碼，命令不可信，立即阻斷動作繼電器
-          if (this.state === RX_ENGAGED) {
-            this.relays = RELAY_MAIN; // 僅維持主接觸器，切斷所有運動 (UP/DOWN/EAST/WEST/NORTH/SOUTH)
-          }
-          return false;
-        }
-
-        this.lastPacketTimeMs = nowMs;
-        this.packetsReceived++;
-
-        // 4. 急停優先權
-        if (pkt.packetType === PKT_ESTOP || (pkt.buttonState & BTN_ESTOP)) {
-          this.state = RX_ESTOP;
-          this.relays = 0;
-          this.wasSpeed2Active = false;
-          this.brakeDelayUntilMs = 0;
-          return true;
-        }
-
-        // 5. 啟動程序
-        if (this.state === RX_DISENGAGED || this.state === RX_LOST_LINK) {
-          if (pkt.buttonState & BTN_START) {
-            this.state = RX_ENGAGED;
-          } else {
-            this.relays = 0;
-            return true;
-          }
-        }
-
-        // 6. 急停解除
-        if (this.state === RX_ESTOP) {
-          if ((pkt.buttonState & BTN_START) && !(pkt.buttonState & BTN_ESTOP)) {
-            this.state = RX_ENGAGED;
-          } else {
-            this.relays = 0;
-            return true;
-          }
-        }
-
-        // 7. 正常聯鎖驅動
-        if (this.state === RX_ENGAGED) {
-          let out = RELAY_MAIN; // 主接觸器接通
-
-          const upActive    = (pkt.buttonState & BTN_UP)    && !(pkt.buttonState & BTN_DOWN);
-          const downActive  = (pkt.buttonState & BTN_DOWN)  && !(pkt.buttonState & BTN_UP);
-          const eastActive  = (pkt.buttonState & BTN_EAST)  && !(pkt.buttonState & BTN_WEST);
-          const westActive  = (pkt.buttonState & BTN_WEST)  && !(pkt.buttonState & BTN_EAST);
-          const northActive = (pkt.buttonState & BTN_NORTH) && !(pkt.buttonState & BTN_SOUTH);
-          const southActive = (pkt.buttonState & BTN_SOUTH) && !(pkt.buttonState & BTN_NORTH);
-
-          const anyMotionActive = upActive || downActive || eastActive || westActive || northActive || southActive;
-
-          // 二速訊號判定 (手冊規範：支援單向二速位元或通用二速旗標)
-          const isSpeed2Req = anyMotionActive && (
-            (pkt.buttonState & (BTN_UP_2 | BTN_DOWN_2 | BTN_EAST_2 | BTN_WEST_2 |
-                                BTN_NORTH_2 | BTN_SOUTH_2 | BTN_SPEED2)) !== 0
-          );
-
-          // 煞車延遲保護 (Brake Delay) 判定：
-          // 手冊規範：當按鍵從二速回到一速時，一速跟二速的輸出點會跳掉，一秒鐘後一速的輸出點會自動再吸住
-          if (this.wasSpeed2Active && anyMotionActive && !isSpeed2Req) {
-            this.brakeDelayUntilMs = nowMs + 1000;
-            appendLog(`[BRAKE DELAY] ⚡ 降速衝擊防護啟動！斷開動作接點 1000ms 緩衝釋放動能 (BK 閉合)`, 'trip');
-          }
-          this.wasSpeed2Active = isSpeed2Req;
-
-          const inBrakeDelay = anyMotionActive && !isSpeed2Req && (nowMs < this.brakeDelayUntilMs);
-
-          if (inBrakeDelay) {
-            // 處於 1 秒煞車延遲保護過渡期，斷開動作接點，點亮延遲指示
-            out |= RELAY_BRAKE_DELAY;
-          } else {
-            // 衝頂極限開關保護：阻擋上升，但允許下降脫困
-            if (upActive && !upperLimitSensor) {
-              out |= RELAY_UP;
-            }
-            if (downActive) {
-              out |= RELAY_DOWN;
-            }
-            if (eastActive)  out |= RELAY_EAST;
-            if (westActive)  out |= RELAY_WEST;
-            if (northActive) out |= RELAY_NORTH;
-            if (southActive) out |= RELAY_SOUTH;
-
-            // 若為二速，同時閉合二速加速繼電器 (吸/吸接點模式)
-            if (isSpeed2Req) {
-              if (!(upActive && upperLimitSensor)) {
-                out |= RELAY_SPEED_2;
-              }
-            }
-          }
-
-          if (pkt.buttonState & BTN_HORN) out |= RELAY_HORN;
-
-          this.relays = out;
-        }
-
-        return true;
-      }
-
-      tick(nowMs) {
-        if (this.state === RX_ENGAGED) {
-          if (nowMs - this.lastPacketTimeMs > this.watchdogTimeoutMs) {
-            this.state = RX_LOST_LINK;
-            this.relays = 0; // 強制切斷主接觸器與所有繼電器
-            this.wasSpeed2Active = false;
-            this.brakeDelayUntilMs = 0;
-            this.watchdogTrips++;
-            appendLog(`[FAIL-SAFE] 500ms 看門狗超時！RF 訊號遺失，強制切斷主接觸器 (KM1 釋放)`, 'trip');
-          }
-        }
-      }
-    }
-
-    const receiver = new CraneReceiverEngine();
-
-    // ==========================================
-    // 2D 虛擬工廠與天車物理引擎 (Canvas Simulation)
-    // ==========================================
-    const canvas = document.getElementById('craneCanvas');
-    const ctx = canvas.getContext('2d');
-
-    const factory = {
-      // 軌道尺寸
-      railY: 55,
-      railLeft: 50,
-      railRight: 550,
-
-      // 小車 (Trolley)
-      trolleyX: 300,
-      trolleyWidth: 54,
-      trolleyHeight: 24,
-
-      // 吊鉤與鋼索 (Hoist & Hook)
-      hookY: 340,
-      minHookY: 90,  // 觸發衝頂極限開關的高度
-      maxHookY: 420, // 碰觸地面高度
-      hookWidth: 26,
-      hookHeight: 34,
-
-      // 大車透視深淺 (Bridge Z)
-      bridgeZ: 0, // -50 (北) ~ +50 (南)
-
-      // 貨物 (Heavy Cargo Coil)
-      cargoX: 300,
-      cargoY: 430,
-      cargoWidth: 50,
-      cargoHeight: 36,
-      isCargoHooked: false,
-
-      // 旋轉警報燈角度
-      beaconAngle: 0,
-      beaconActive: false,
-    };
-
-    function resetCargo() {
-      factory.cargoX = 300;
-      factory.cargoY = 430;
-      factory.isCargoHooked = false;
-      factory.hookY = 340;
-      factory.trolleyX = 300;
-      factory.bridgeZ = 0;
-    }
-
-    document.getElementById('btnResetCargo').addEventListener('click', resetCargo);
-
-    // 聲音開關
-    const btnSound = document.getElementById('btnToggleSound');
-    btnSound.addEventListener('click', () => {
-      sound.enabled = !sound.enabled;
-      btnSound.textContent = sound.enabled ? "🔊 蜂鳴音效: 開啟" : "🔇 蜂鳴音效: 靜音";
-    });
-
-    // 模擬斷訊按鈕
-    document.getElementById('btnDropPackets').addEventListener('click', () => {
-      txDropUntilMs = performance.now() + 1000;
-      appendLog(`[TEST INJECT] 注入 1000ms 斷訊/干擾測試... 觀察看門狗跳脫！`, 'trip');
-    });
-
-    // 模擬 CRC 錯誤 (連續 1 秒注入)
-    document.getElementById('btnCorruptCrc').addEventListener('click', () => {
-      injectCrcUntilMs = performance.now() + 1000;
-      appendLog(`[TEST INJECT] 注入 1000ms 連續 CRC 損壞干擾... 驗證動作立即阻斷與安全跳脫！`, 'trip');
-    });
-
-    // ==========================================
-    // 渲染循環 (60 FPS Animation Loop)
-    // ==========================================
-    let lastAnimTime = performance.now();
-
-    function renderFactory(now) {
-      const dt = (now - lastAnimTime) / 1000;
-      lastAnimTime = now;
-
-      // 1. 物理動作更新 (根據接收機繼電器輸出)
-      const isSpeed2 = (receiver.relays & RELAY_SPEED_2) !== 0;
-      const moveSpeed = (isSpeed2 ? 110 : 45) * dt; // 橫行速度 (二速 110 mm/s, 一速 45 mm/s)
-      const hoistSpeed = (isSpeed2 ? 90 : 35) * dt; // 升降速度 (二速 90 mm/s, 一速 35 mm/s)
-      const bridgeSpeed = (isSpeed2 ? 40 : 18) * dt; // 大車速度
-
-      // 衝頂極限開關判定
-      const upperLimitSensor = (factory.hookY <= factory.minHookY);
-      statLimitSwitch.textContent = upperLimitSensor ? "TRIPPED (衝頂跳脫)" : "NORMAL";
-      statLimitSwitch.style.color = upperLimitSensor ? "#ef4444" : "#22c55e";
-
-      if (receiver.relays & RELAY_WEST) {
-        factory.trolleyX = Math.max(factory.railLeft + 25, factory.trolleyX - moveSpeed);
-      }
-      if (receiver.relays & RELAY_EAST) {
-        factory.trolleyX = Math.min(factory.railRight - 25, factory.trolleyX + moveSpeed);
-      }
-      if (receiver.relays & RELAY_UP) {
-        factory.hookY = Math.max(factory.minHookY, factory.hookY - hoistSpeed);
-      }
-      if (receiver.relays & RELAY_DOWN) {
-        factory.hookY = Math.min(factory.maxHookY, factory.hookY + hoistSpeed);
-      }
-      if (receiver.relays & RELAY_NORTH) {
-        factory.bridgeZ = Math.max(-40, factory.bridgeZ - bridgeSpeed);
-      }
-      if (receiver.relays & RELAY_SOUTH) {
-        factory.bridgeZ = Math.min(40, factory.bridgeZ + bridgeSpeed);
-      }
-
-      // 貨物吸附/掛載邏輯
-      const hookTipX = factory.trolleyX;
-      const hookTipY = factory.hookY + factory.hookHeight;
-      const distToCargo = Math.hypot(hookTipX - (factory.cargoX + factory.cargoWidth / 2), hookTipY - factory.cargoY);
-
-      if (!factory.isCargoHooked) {
-        if (distToCargo < 18 && (receiver.relays & RELAY_UP)) {
-          factory.isCargoHooked = true;
-          appendLog(`[CARGO] 吊鉤成功掛載鋼卷 (5-Ton Steel Coil LATCHED)!`);
-        }
-      } else {
-        factory.cargoX = factory.trolleyX - factory.cargoWidth / 2;
-        factory.cargoY = hookTipY + 4;
-        // 若降到地面則解鎖
-        if (factory.cargoY >= 430) {
-          factory.cargoY = 430;
-          if (receiver.relays & RELAY_DOWN) {
-            factory.isCargoHooked = false;
-            appendLog(`[CARGO] 鋼卷已安全放置於地面 (UNLATCHED).`);
-          }
-        }
-      }
-
-      // 警報燈旋轉
-      factory.beaconActive = (receiver.relays & RELAY_MAIN) !== 0;
-      if (factory.beaconActive) {
-        factory.beaconAngle += (receiver.relays & (RELAY_UP|RELAY_DOWN|RELAY_EAST|RELAY_WEST|RELAY_HORN)) ? 15 : 4;
-      }
-
-      // 2. Canvas 繪製
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      // 背景：鋼構廠房背景與格線
-      drawFactoryBackground();
-
-      // 天車主樑 (Overhead Bridge Girder)
-      drawCraneBridge();
-
-      // 衝頂極限開關 (Upper Limit Switch)
-      drawLimitSwitch(upperLimitSensor);
-
-      // 捲揚機小車與警示燈
-      drawTrolley();
-
-      // 鋼索與吊鉤
-      drawHoistAndHook(upperLimitSensor);
-
-      // 貨物 (鋼卷)
-      drawCargo();
-
-      // 狀態更新
-      statTrolleyX.textContent = factory.trolleyX.toFixed(1) + " mm";
-      statHookY.textContent = factory.hookY.toFixed(1) + " mm";
-
-      const inBrakeDelay = (receiver.relays & RELAY_BRAKE_DELAY) !== 0;
-      if (inBrakeDelay) {
-        const remain = Math.max(0, ((receiver.brakeDelayUntilMs - now) / 1000)).toFixed(1);
-        statSpeedMode.textContent = `煞車緩衝 (${remain}s)`;
-        statSpeedMode.style.color = "#f59e0b";
-      } else if (isSpeed2) {
-        statSpeedMode.textContent = "2速 (全速 90mm/s)";
-        statSpeedMode.style.color = "#38bdf8";
-      } else {
-        statSpeedMode.textContent = "1速 (慢速 35mm/s)";
-        statSpeedMode.style.color = "#4ade80";
-      }
-
-      requestAnimationFrame(renderFactory);
-    }
-
-    function drawFactoryBackground() {
-      // 漸層夜班鋼構廠房
-      const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-      grad.addColorStop(0, '#0f172a');
-      grad.addColorStop(1, '#020617');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      // 鋼柱結構
-      ctx.strokeStyle = '#1e293b';
-      ctx.lineWidth = 12;
-      ctx.beginPath();
-      ctx.moveTo(30, 0); ctx.lineTo(30, canvas.height);
-      ctx.moveTo(570, 0); ctx.lineTo(570, canvas.height);
-      ctx.stroke();
-
-      // 牆面警示黃黑斑馬斜紋 (底部工廠走道)
-      ctx.fillStyle = '#09090b';
-      ctx.fillRect(0, 450, canvas.width, 30);
-      ctx.strokeStyle = '#334155';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, 450); ctx.lineTo(canvas.width, 450);
-      ctx.stroke();
-
-      // 安全作業區域標示
-      ctx.fillStyle = '#475569';
-      ctx.font = '10px monospace';
-      ctx.fillText('CRANE WORKING BAY // HOIST ZONE B-12', 45, 470);
-    }
-
-    function drawCraneBridge() {
-      // 軌道工字鋼樑 (Runway Girder)
-      ctx.fillStyle = '#334155';
-      ctx.fillRect(factory.railLeft - 10, factory.railY - 8, (factory.railRight - factory.railLeft) + 20, 14);
-
-      // 雙主樑 (Double Girder)
-      ctx.fillStyle = '#eab308'; // 工業天車黃色大樑
-      ctx.fillRect(factory.railLeft, factory.railY + 4, factory.railRight - factory.railLeft, 22);
-
-      // 斑馬警示條紋
-      ctx.fillStyle = '#18181b';
-      for (let x = factory.railLeft + 20; x < factory.railRight - 20; x += 40) {
-        ctx.beginPath();
-        ctx.moveTo(x, factory.railY + 4);
-        ctx.lineTo(x + 14, factory.railY + 4);
-        ctx.lineTo(x + 6, factory.railY + 26);
-        ctx.lineTo(x - 8, factory.railY + 26);
-        ctx.fill();
-      }
-
-      // 天車噸位標示
-      ctx.fillStyle = '#0f172a';
-      ctx.font = 'bold 10px sans-serif';
-      ctx.fillText('SAFE LOAD 10 TON // CRANE-UNIT-01', factory.railLeft + 30, factory.railY + 18);
-    }
-
-    function drawLimitSwitch(tripped) {
-      const switchX = factory.trolleyX - 22;
-      const switchY = factory.railY + 26;
-
-      // 微動開關本體
-      ctx.fillStyle = tripped ? '#ef4444' : '#64748b';
-      ctx.fillRect(switchX, switchY, 8, 14);
-
-      // 開關撞針導輪
-      ctx.fillStyle = '#cbd5e1';
-      ctx.beginPath();
-      ctx.arc(switchX + 4, switchY + 16, 3, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (tripped) {
-        // 閃爍紅色光暈
-        ctx.strokeStyle = '#f87171';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(switchX + 4, switchY + 16, 7, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    }
-
-    function drawTrolley() {
-      const x = factory.trolleyX - factory.trolleyWidth / 2;
-      const y = factory.railY - 14;
-
-      // 小車本體 (Crab Trolley)
-      ctx.fillStyle = '#1e293b';
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 2;
-      ctx.fillRect(x, y, factory.trolleyWidth, factory.trolleyHeight);
-      ctx.strokeRect(x, y, factory.trolleyWidth, factory.trolleyHeight);
-
-      // 捲揚馬達鼓輪 (Hoist Motor Drum)
-      ctx.fillStyle = '#0284c7';
-      ctx.fillRect(x + 10, y + 4, 34, 16);
-
-      // 車輪
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(x + 8, y + factory.trolleyHeight, 5, 0, Math.PI * 2);
-      ctx.arc(x + factory.trolleyWidth - 8, y + factory.trolleyHeight, 5, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 旋轉黃色警報燈 (Rotating Warning Beacon)
-      const beaconX = factory.trolleyX;
-      const beaconY = y - 8;
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(beaconX - 5, beaconY + 4, 10, 4);
-
-      if (factory.beaconActive) {
-        const rad = factory.beaconAngle * Math.PI / 180;
-        const grad = ctx.createRadialGradient(beaconX, beaconY, 2, beaconX, beaconY, 28);
-        grad.addColorStop(0, '#fef08a');
-        grad.addColorStop(0.4, 'rgba(234, 179, 8, 0.6)');
-        grad.addColorStop(1, 'rgba(234, 179, 8, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(beaconX, beaconY, 28, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 旋轉光束
-        ctx.strokeStyle = '#fef08a';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(beaconX, beaconY);
-        ctx.lineTo(beaconX + Math.cos(rad) * 22, beaconY + Math.sin(rad) * 12);
-        ctx.stroke();
-      }
-
-      ctx.fillStyle = factory.beaconActive ? '#eab308' : '#713f12';
-      ctx.beginPath();
-      ctx.arc(beaconX, beaconY, 6, Math.PI, 0);
-      ctx.fill();
-    }
-
-    function drawHoistAndHook(tripped) {
-      const x = factory.trolleyX;
-      const startY = factory.railY + 12;
-      const hookY = factory.hookY;
-
-      // 雙鋼索 (Twin Steel Wire Ropes)
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(x - 7, startY); ctx.lineTo(x - 7, hookY);
-      ctx.moveTo(x + 7, startY); ctx.lineTo(x + 7, hookY);
-      ctx.stroke();
-
-      // 吊鉤滑輪總成 (Hook Block)
-      ctx.fillStyle = tripped ? '#ef4444' : '#eab308';
-      ctx.strokeStyle = '#18181b';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(x - 12, hookY, 24, 16, 4);
-      ctx.fill();
-      ctx.stroke();
-
-      // 滑輪心軸
-      ctx.fillStyle = '#1e293b';
-      ctx.beginPath();
-      ctx.arc(x, hookY + 8, 4, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 鍛造吊鉤本體 (Forged Heavy Hook)
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.lineWidth = 4;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(x, hookY + 16);
-      ctx.lineTo(x, hookY + 24);
-      ctx.arc(x - 5, hookY + 28, 7, 0, Math.PI * 0.8, false);
-      ctx.stroke();
-    }
-
-    function drawCargo() {
-      const cx = factory.cargoX;
-      const cy = factory.cargoY;
-      const w = factory.cargoWidth;
-      const h = factory.cargoHeight;
-
-      // 鋼卷金屬質感 (Steel Coil Cylinder)
-      const grad = ctx.createLinearGradient(cx, cy, cx, cy + h);
-      grad.addColorStop(0, '#94a3b8');
-      grad.addColorStop(0.5, '#475569');
-      grad.addColorStop(1, '#1e293b');
-      ctx.fillStyle = grad;
-      ctx.strokeStyle = factory.isCargoHooked ? '#38bdf8' : '#0f172a';
-      ctx.lineWidth = 2;
-
-      ctx.beginPath();
-      ctx.roundRect(cx, cy, w, h, 8);
-      ctx.fill();
-      ctx.stroke();
-
-      // 鋼卷內芯孔洞
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.ellipse(cx + w / 2, cy + h / 2, 8, 12, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 綁帶與標籤
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(cx + 8, cy, 5, h);
-      ctx.fillRect(cx + w - 13, cy, 5, h);
-
-      ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 9px monospace';
-      ctx.fillText('5T-COIL', cx + 9, cy - 4);
-    }
-
-    requestAnimationFrame(renderFactory);
-
-    // ==========================================
-    // RF 通訊與接收主機計時循環 (100ms RF Loop)
-    // ==========================================
-    setInterval(() => {
-      const now = performance.now();
-      txPacketSeq++;
-      oledPktCount.textContent = `TX:#${txPacketSeq}`;
-
-      // TX 綠燈瞬閃
-      ledTx.classList.add('active-green');
-      setTimeout(() => ledTx.classList.remove('active-green'), 30);
-
-      // 若處於模擬斷訊期間，不送出封包
-      if (now < txDropUntilMs) {
-        return;
-      }
-
-      // 組裝 15 位元組虛擬 RF 封包
-      const pktType = isEstopLocked ? PKT_ESTOP : (txState === STATE_OPERATING ? PKT_COMMAND : PKT_HEARTBEAT);
-      let btnState = isEstopLocked ? BTN_ESTOP : rawMask;
-
-      // 若處於二速模式，且有方向按鍵被按下，注入二速按鍵位元與通用二速旗標 (吸/吸接點)
-      const isSpeed2Active = isSpeed2Locked || isShiftPressed;
-      if (!isEstopLocked && isSpeed2Active) {
-        if (rawMask & BTN_UP)    btnState |= (BTN_UP_2 | BTN_SPEED2);
-        if (rawMask & BTN_DOWN)  btnState |= (BTN_DOWN_2 | BTN_SPEED2);
-        if (rawMask & BTN_EAST)  btnState |= (BTN_EAST_2 | BTN_SPEED2);
-        if (rawMask & BTN_WEST)  btnState |= (BTN_WEST_2 | BTN_SPEED2);
-        if (rawMask & BTN_NORTH) btnState |= (BTN_NORTH_2 | BTN_SPEED2);
-        if (rawMask & BTN_SOUTH) btnState |= (BTN_SOUTH_2 | BTN_SPEED2);
-      }
-
-      // 封包位元組 (用於計算真實 CRC16)
-      const packetBytes = new Uint8Array([
-        PROTOCOL_SYNC1,
-        PROTOCOL_SYNC2,
-        (SYSTEM_ID >> 24) & 0xFF,
-        (SYSTEM_ID >> 16) & 0xFF,
-        (SYSTEM_ID >> 8) & 0xFF,
-        SYSTEM_ID & 0xFF,
-        (txPacketSeq >> 8) & 0xFF,
-        txPacketSeq & 0xFF,
-        pktType,
-        txState,
-        (btnState >> 8) & 0xFF,
-        btnState & 0xFF,
-        98 // 電量
-      ]);
-
-      let crc = calculateCRC16(packetBytes);
-      const isCrcCorrupted = (now < injectCrcUntilMs);
-      if (isCrcCorrupted) {
-        crc ^= 0xBEEF; // 人為破壞 CRC
-      }
-
-      const pkt = {
-        sync1: PROTOCOL_SYNC1,
-        sync2: PROTOCOL_SYNC2,
-        systemId: SYSTEM_ID,
-        seqNumber: txPacketSeq,
-        packetType: pktType,
-        systemState: txState,
-        buttonState: btnState,
-        batteryPercent: 98,
-        checksum: crc,
-        calculatedCrc: calculateCRC16(packetBytes)
-      };
-
-      // 接收主機處理封包
-      const upperLimitSensor = (factory.hookY <= factory.minHookY);
-      const ok = receiver.processPacket(pkt, now, upperLimitSensor);
-
-      if (ok) {
-        rxPktCountLabel.textContent = receiver.packetsReceived;
-      } else {
-        rxCrcErrorsLabel.textContent = receiver.crcErrors;
-      }
-
-      // 格式化發射日誌
-      const typeStr = isEstopLocked ? "ESTOP" : (txState === STATE_OPERATING ? "CMD" : "HB");
-      const maskHex = "0x" + btnState.toString(16).padStart(4, '0').toUpperCase();
-      const crcHex = "0x" + crc.toString(16).padStart(4, '0').toUpperCase();
-
-      if (isCrcCorrupted) {
-        appendLog(`[#${txPacketSeq.toString().padStart(4, '0')}] 💥 [CRC CORRUPTED] CRC:${crcHex} (接收端拒收並切斷動作!)`, 'trip');
-      } else {
-        appendLog(`[#${txPacketSeq.toString().padStart(4, '0')}] TYPE:${typeStr} STATE:${txState} MASK:${maskHex} CRC:${crcHex}`, isEstopLocked ? 'estop' : '');
-      }
-
-    }, 100);
-
-    // ==========================================
-    // 接收機看門狗檢驗 (High-Frequency Watchdog Tick)
-    // ==========================================
-    setInterval(() => {
-      const now = performance.now();
-      receiver.tick(now);
-
-      // 看門狗倒數計算 (0~500ms)
-      let remainMs = 0;
-      if (receiver.lastPacketTimeMs > 0) {
-        const elapsed = now - receiver.lastPacketTimeMs;
-        remainMs = Math.max(0, Math.round(receiver.watchdogTimeoutMs - elapsed));
-      }
-
-      watchdogMsLabel.textContent = `${remainMs} ms`;
-      const pct = Math.min(100, Math.max(0, (remainMs / receiver.watchdogTimeoutMs) * 100));
-      watchdogFill.style.width = `${pct}%`;
-      watchdogFill.className = 'watchdog-bar-fill' + (pct === 0 ? ' expired' : (pct < 40 ? ' warning' : ''));
-
-      rxTimeoutCountLabel.textContent = receiver.watchdogTrips;
-
-      // 更新接收機狀態標籤
-      if (receiver.state === RX_ENGAGED) {
-        rxStatusBadge.textContent = "MAIN ENGAGED (運轉中)";
-        rxStatusBadge.style.background = "#14532d";
-        rxStatusBadge.style.color = "#86efac";
-      } else if (receiver.state === RX_ESTOP) {
-        rxStatusBadge.textContent = "EMERGENCY STOP (急停)";
-        rxStatusBadge.style.background = "#7f1d1d";
-        rxStatusBadge.style.color = "#fca5a5";
-      } else if (receiver.state === RX_LOST_LINK) {
-        rxStatusBadge.textContent = "LOST LINK (看門狗超時)";
-        rxStatusBadge.style.background = "#7c2d12";
-        rxStatusBadge.style.color = "#fdba74";
-      } else {
-        rxStatusBadge.textContent = "DISENGAGED (未連線)";
-        rxStatusBadge.style.background = "#3f3f46";
-        rxStatusBadge.style.color = "#d4d4d8";
-      }
-
-      // 更新繼電器指示矩陣 (K1~K9 + BK)
-      updateRelayUI(relayCards.K1, receiver.relays & RELAY_UP);
-      updateRelayUI(relayCards.K2, receiver.relays & RELAY_DOWN);
-      updateRelayUI(relayCards.K3, receiver.relays & RELAY_EAST);
-      updateRelayUI(relayCards.K4, receiver.relays & RELAY_WEST);
-      updateRelayUI(relayCards.K5, receiver.relays & RELAY_NORTH);
-      updateRelayUI(relayCards.K6, receiver.relays & RELAY_SOUTH);
-      updateRelayUI(relayCards.K7, receiver.relays & RELAY_HORN);
-      updateRelayUI(relayCards.K8, receiver.relays & RELAY_MAIN);
-      updateRelayUI(relayCards.K9, receiver.relays & RELAY_SPEED_2);
-      updateRelayUI(relayCards.BK, receiver.relays & RELAY_BRAKE_DELAY);
-
-    }, 30);
-
-    function updateRelayUI(el, isActive) {
-      el.classList.toggle('active', !!isActive);
-    }
-
-    function appendLog(text, type = '') {
-      const entry = document.createElement('div');
-      entry.className = 'packet-entry' + (type ? ' ' + type : '');
-      entry.textContent = text;
-      packetLog.appendChild(entry);
-
-      // 限制日誌長度不致卡頓
-      if (packetLog.children.length > 80) {
-        packetLog.removeChild(packetLog.firstChild);
-      }
-      packetLog.scrollTop = packetLog.scrollHeight;
-    }
-
-    function clearLog() {
-      packetLog.innerHTML = "";
-    }
-  </script>
+    if (p.mask & B.HORN) out |= R.HORN;
+    this.relays = out;
+  },
+  tick(now) {
+    if (this.state === 'ON' && now - this.last > 500) { this.cut('LOST'); this.trips++; log('看門狗超時：已切斷所有輸出，請重按 START', 'al'); }
+  }
+};
+
+// ---- 音效 ----
+const snd = {
+  on: true, ctx: null, osc: null,
+  wake() { try { this.ctx ??= new (window.AudioContext || window.webkitAudioContext)(); if (this.ctx.state === 'suspended') this.ctx.resume(); } catch { this.on = false; } },
+  tone(type, f, g) { const o = this.ctx.createOscillator(), a = this.ctx.createGain(); o.type = type; o.frequency.value = f; a.gain.value = g; o.connect(a).connect(this.ctx.destination); o.start(); return o; },
+  click() { if (!this.on) return; this.wake(); if (this.ctx) this.tone('square', 800, .025).stop(this.ctx.currentTime + .03); },
+  horn(want) {
+    want = want && this.on && !!this.ctx;
+    if (want && !this.osc) this.osc = this.tone('sawtooth', 420, .07);
+    else if (!want && this.osc) { this.osc.stop(); this.osc = null; }
+  }
+};
+
+// ---- 發射端：對應 include/transmitter.h ----
+const held = new Map(); // 來源 -> 按鍵名
+let tx = ST.STANDBY, estop = false, estopOwed = 0, startOwed = 0, blocked = false, lock2 = false, shift = false, seq = 0, dropUntil = 0, crcUntil = 0;
+const raw = () => [...held.values()].reduce((m, k) => m | B[k], 0);
+const isFast = () => lock2 || shift;
+
+function evaluate() {
+  const r = raw(), {mask, error} = interlock(r);
+  if (estop) tx = ST.ESTOP;
+  else if (tx === ST.ESTOP) tx = ST.STANDBY;              // 復歸後不自動恢復，須重按 START
+  if (!(r & B.START)) blocked = false;
+  if (tx !== ST.ESTOP && tx !== ST.STANDBY) tx = error ? ST.ERROR : mask & MOTION ? ST.OPERATING : ST.ARMED;
+
+  const cmd = DIRS.concat('HORN').filter(k => mask & B[k]).join(' + ');
+  const [t, d, s] = {
+    [ST.ESTOP]: ['! E-STOP !', 'OUTPUTS CUT OFF / ROTATE TO RELEASE', 'EMERGENCY'],
+    [ST.ERROR]: ['! INTERLOCK !', 'OPPOSITE KEYS PRESSED', 'INTERLOCK_ERR'],
+    [ST.STANDBY]: blocked ? ['! BLOCKED !', 'RELEASE MOTION KEYS', 'STANDBY'] : ['[ STANDBY ]', 'PRESS [START] TO ARM', 'STANDBY'],
+    [ST.ARMED]: ['[ READY ]', cmd || 'AWAITING MOTION KEY', 'ARMED'],
+    [ST.OPERATING]: ['[ RUN ]', cmd, isFast() ? 'SPEED 2' : 'SPEED 1']
+  }[tx];
+  $('oT').textContent = t; $('oD').textContent = d; $('oS').textContent = s;
+  const bad = tx === ST.ESTOP || tx === ST.ERROR;
+  $('oled').classList.toggle('bad', bad); $('ledFault').classList.toggle('fault', bad);
+  for (const k of KEYS) $(k[0]).classList.toggle('down', (r & B[k[0]]) !== 0);
+  $('speed').setAttribute('aria-pressed', isFast());
+  $('speed').firstChild.data = isFast() ? '二段速' : '一段速';
+}
+function press(src, key) {
+  if (held.get(src) === key) return;
+  const fresh = !(raw() & B[key]);
+  held.set(src, key); snd.click();
+  if (key === 'START' && fresh && !estop && !estopOwed) { // 須為新按下，且方向鍵已全部放開
+    if (raw() & MOTION) { blocked = true; log('啟動被拒：請先放開方向鍵', 'al'); }
+    else { startOwed = 3; if (tx === ST.STANDBY || tx === ST.ESTOP) tx = ST.ARMED; }
+  }
+  evaluate();
+}
+function release(src) { if (held.delete(src)) evaluate(); }
+function releaseAll() { held.clear(); shift = false; evaluate(); }
+function toggleEstop() {
+  estop = !estop;
+  if (estop) { estopOwed = 3; startOwed = 0; } // 即使瞬間復歸，也至少送出 3 筆急停封包
+  $('estop').setAttribute('aria-pressed', estop);
+  log(estop ? '急停拍下' : '急停復歸，等待 START', estop ? 'al' : 'ev');
+  snd.click(); evaluate();
+}
+
+const KEYS = [['START', 'START', 'Enter'], ['HORN', '電笛', 'H'], ['UP', '▲ 上升', 'W'], ['DOWN', '▼ 下降', 'S'],
+  ['WEST', '◀ 西', 'A'], ['EAST', '東 ▶', 'D'], ['NORTH', '▲ 北', 'PgUp'], ['SOUTH', '▼ 南', 'PgDn']];
+$('keys').innerHTML = KEYS.map(([id, n, k]) => `<button id="${id}">${n}<small>${id === 'START' ? '啟動' : id}・${k}</small></button>`).join('') + '<button id="speed" aria-pressed="false">一段速<small>切換・Shift</small></button>';
+for (const [id] of KEYS) {
+  const el = $(id);
+  el.addEventListener('pointerdown', e => { if (e.button) return; try { el.setPointerCapture(e.pointerId); } catch {} press('p' + e.pointerId, id); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, e => { release('p' + e.pointerId); el.blur(); });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+// 使用實體鍵位 (code)，中文輸入法開啟時仍可操作
+const CODES = {Enter: 'START', NumpadEnter: 'START', KeyH: 'HORN', KeyW: 'UP', ArrowUp: 'UP', KeyS: 'DOWN', ArrowDown: 'DOWN',
+  KeyA: 'WEST', ArrowLeft: 'WEST', KeyD: 'EAST', ArrowRight: 'EAST', PageUp: 'NORTH', PageDown: 'SOUTH'};
+addEventListener('keydown', e => {
+  if (e.key === 'Shift') { shift = true; evaluate(); return; }
+  if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) toggleEstop(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const el = document.activeElement, onBtn = el?.tagName === 'BUTTON';
+  let key = CODES[e.code];
+  if (onBtn && (e.code === 'Enter' || e.code === 'Space')) { // 以 Tab 選到的按鈕
+    if (!(el.id in B)) return;
+    key = el.id;
+  }
+  if (!key) return;
+  e.preventDefault();
+  if (!e.repeat) press('k' + e.code, key);
+});
+addEventListener('keyup', e => { if (e.key === 'Shift') { shift = false; evaluate(); } else release('k' + e.code); });
+addEventListener('blur', releaseAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+
+const click = (id, fn) => {
+  const el = $(id);
+  el.addEventListener('click', e => { fn(); if (e.detail) el.blur(); });
+  // 另一指按住方向鍵時，瀏覽器不會替第二指產生 click
+  el.addEventListener('pointerup', e => { if (!e.isPrimary) fn(); });
+};
+// 急停與段速在按下瞬間生效，不等放開；鍵盤與輔助工具仍走 click
+const instant = (id, fn) => {
+  const el = $(id); let done = false;
+  el.addEventListener('pointerdown', e => { if (e.button) return; done = e.isPrimary; fn(); });
+  el.addEventListener('pointercancel', () => { done = false; });
+  el.addEventListener('click', e => { if (!done) fn(); done = false; if (e.detail) el.blur(); });
+};
+instant('estop', toggleEstop);
+instant('speed', () => { lock2 = !lock2; snd.click(); evaluate(); });
+click('fDrop', () => { dropUntil = performance.now() + 1000; log('測試：斷訊 1 秒', 'ev'); });
+click('fCrc', () => { crcUntil = performance.now() + 1000; log('測試：CRC 干擾 1 秒', 'ev'); });
+click('fLock', () => { log(tx === ST.STANDBY || tx === ST.ESTOP ? '請先按 START，再測升降同按' : '測試：升降同按 1 秒', 'ev'); if (tx === ST.STANDBY || tx === ST.ESTOP) return; held.set('t1', 'UP'); held.set('t2', 'DOWN'); evaluate(); setTimeout(() => { held.delete('t1'); held.delete('t2'); evaluate(); }, 1000); });
+click('clear', () => { $('log').replaceChildren(); lastRow = null; });
+click('sound', () => { snd.on = !snd.on; $('sound').textContent = `音效：${snd.on ? '開' : '關'}`; $('sound').setAttribute('aria-pressed', snd.on); });
+click('reset', () => { Object.assign(w, START); log('貨物與天車歸位', 'ev'); });
+
+// ---- 天車物理（座標為畫面單位，不對應任何實際機台） ----
+const TOP = 122, LOW = 300, REST = 336, X0 = 95, X1 = 665;
+const START = {x: 230, y: 210, z: 0, lx: 440, ly: REST, lz: 0, hooked: false};
+const w = {...START};
+const atTop = () => w.y <= TOP;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const on = k => (rx.relays & R[k]) !== 0;
+
+let prev = performance.now();
+function frame(now) {
+  const dt = Math.min(.1, (now - prev) / 1000), f = on('SPEED2'); prev = now;
+  w.x = clamp(w.x + (on('EAST') - on('WEST')) * (f ? 150 : 60) * dt, X0, X1);
+  w.y = clamp(w.y + (on('DOWN') - on('UP')) * (f ? 115 : 45) * dt, TOP, LOW);
+  w.z = clamp(w.z + (on('SOUTH') - on('NORTH')) * (f ? 45 : 18) * dt, -40, 40);
+  const aligned = Math.abs(w.x - w.lx) < 16 && Math.abs(w.z - w.lz) < 9;
+  if (!w.hooked && aligned && w.y > LOW - 10 && on('UP')) { w.hooked = true; log('貨物已掛上', 'ev'); }
+  if (w.hooked) {
+    w.lx = w.x; w.lz = w.z; w.ly = w.y + 36;
+    if (w.y >= LOW && on('DOWN')) { w.hooked = false; w.ly = REST; log('貨物已放下', 'ev'); }
+  }
+  draw(now, f, aligned);
+  requestAnimationFrame(frame);
+}
+let view = 760; // 窄畫面只顯示部分廠房，鏡頭跟隨小車
+const sizer = new ResizeObserver(([e]) => { const {width, height} = e.contentRect; if (height) view = Math.min(760, 430 * width / height); });
+sizer.observe($('scene'));
+function draw(now, f, aligned) {
+  $('scene').setAttribute('viewBox', view > 750 ? '0 0 760 430' : `${clamp(w.x - view / 2, 0, 760 - view).toFixed(1)} 0 ${view.toFixed(1)} 430`);
+  const mv = (id, x, y) => $(id).setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+  const top = atTop(), px = x => 30 + (x - X0) / (X1 - X0) * 144, pz = z => 58 + z;
+  mv('trolley', w.x, 0); mv('hook', w.x, w.y); mv('load', w.lx, w.ly);
+  $('rope').setAttribute('d', `M${w.x - 9} 58V${w.y + 4}M${w.x + 9} 58V${w.y + 4}`);
+  $('limit').setAttribute('fill', top ? '#e02530' : '#8c9197'); $('block').setAttribute('fill', top ? '#e02530' : '#ffc20e');
+  $('glow').setAttribute('opacity', on('MAIN') ? (calm.matches ? .4 : .3 + .25 * Math.sin(now / 180)) : 0);
+  mv('pBridge', 0, pz(w.z)); $('pTrolley').setAttribute('transform', `translate(${px(w.x)} 0)`); mv('pLoad', px(w.lx), pz(w.lz));
+  $('sX').textContent = Math.round((w.x - X0) / (X1 - X0) * 100) + '%';
+  $('sY').textContent = Math.round((LOW - w.y) / (LOW - TOP) * 100) + '%';
+  $('sV').textContent = on('BRAKE') ? `緩衝 ${Math.max(0, (rx.brakeUntil - now) / 1000).toFixed(1)}s` : f ? '二段速' : '一段速';
+  $('sL').textContent = top ? '已觸發' : '正常'; $('sL').className = top ? 'bad-t' : '';
+  $('hint').textContent = estop ? '急停中：再按一次 STOP 復歸。' : rx.state !== 'ON' ? '按 START 啟動。' :
+    w.hooked ? (w.y >= LOW ? '按住上升吊起，或按下降放下貨物。' : '貨物已掛上：移到定位後降到底即可放下。') :
+    !aligned ? '移動小車與大車，對準貨物。' : w.y > LOW - 10 ? '已到貨物上方：按住上升吊起。' : '已對準：下降到底。';
+}
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+// ---- 繼電器面板 ----
+const CARDS = [['K1', 'UP', '上升'], ['K2', 'DOWN', '下降'], ['K3', 'EAST', '東'], ['K4', 'WEST', '西'], ['K5', 'NORTH', '北'],
+  ['K6', 'SOUTH', '南'], ['K7', 'HORN', '電笛'], ['K8', 'MAIN', '主開關'], ['K9', 'SPEED2', '二段速'], ['BK', 'BRAKE', '緩衝']];
+$('relays').innerHTML = CARDS.map(([k, r, n]) => `<div id="r${r}"${k === 'BK' ? ' class="brk"' : ''}><b>${k}</b>${n}</div>`).join('');
+const RX_TEXT = {IDLE: ['未啟動', ''], ON: ['運轉中', 'go'], ESTOP: ['急停', 'stop'], LOST: ['斷訊跳脫', 'stop']};
+
+// ---- 100 ms 發射週期 ----
+setInterval(() => {
+  const now = performance.now();
+  seq = (seq + 1) & 0xFFFF; $('oN').textContent = `TX:#${seq}`;
+  $('ledTx').classList.add('lit'); setTimeout(() => $('ledTx').classList.remove('lit'), 40);
+  if (now < dropUntil) return;
+  const stop = estop || estopOwed > 0;
+  if (estopOwed) estopOwed--;
+  let mask = B.ESTOP;
+  if (!stop) {
+    mask = tx === ST.STANDBY ? 0 : interlock(raw()).mask & (MOTION | B.HORN); // 未啟動不送動作
+    if (startOwed) { startOwed--; mask = B.START | mask & B.HORN; }           // START 封包不夾帶動作
+    if (isFast()) for (const d of DIRS) if (mask & B[d]) mask |= SECOND[d] | B.SPEED2;
+  }
+  const kind = stop ? 'ESTOP' : mask & MOTION ? 'CMD' : 'HB', state = stop ? ST.ESTOP : tx;
+  const bytes = [...SYNC, DEMO_ID >> 24 & 255, DEMO_ID >> 16 & 255, DEMO_ID >> 8 & 255, DEMO_ID & 255, seq >> 8, seq & 255, PKT[kind], state, mask >> 8 & 255, mask & 255, 98];
+  const broken = now < crcUntil, crc = crc16(bytes) ^ (broken ? 0xBEEF : 0);
+  rx.receive({sync: SYNC, id: DEMO_ID, type: PKT[kind], mask, bytes, crc}, now, atTop());
+  const hex = v => v.toString(16).toUpperCase().padStart(4, '0');
+  log(`#${String(seq).padStart(5, '0')} ${kind} MASK:${hex(mask)} CRC:${hex(crc)}${broken ? ' 拒收' : ''}`, broken || stop ? 'al' : '', kind + mask + state + broken);
+}, 100);
+
+// ---- 看門狗與面板更新 ----
+setInterval(() => {
+  const now = performance.now(); rx.tick(now);
+  const left = rx.last ? clamp(Math.round(500 - (now - rx.last)), 0, 500) : 0;
+  $('wMs').textContent = left + ' ms'; $('wBar').style.width = left / 5 + '%'; $('wBar').className = left < 200 ? 'low' : '';
+  $('cOk').textContent = rx.ok; $('cCrc').textContent = rx.crc; $('cTrip').textContent = rx.trips;
+  const [t, c] = RX_TEXT[rx.state]; $('rx').textContent = t; $('rx').className = c;
+  for (const [, r] of CARDS) $('r' + r).classList.toggle('on', on(r));
+  snd.horn(on('HORN'));
+}, 30);
+
+log('接收機已就緒，等待 START', 'ev');
+evaluate();
+requestAnimationFrame(frame);
+}
+</script>
 </body>
 </html>

@@ -5,21 +5,42 @@
 
 #include "config.h"
 #include "protocol.h"
+#include "transmitter.h"
 
 // 建立 OLED 顯示物件
 Adafruit_SSD1306 display(OLED_SCREEN_WIDTH, OLED_SCREEN_HEIGHT, &Wire, OLED_RESET);
 bool oledReady = false;
 
 // 系統全域變數
-SystemState currentState = STATE_STANDBY;
+TransmitterEngine tx(DEBOUNCE_MS, HEARTBEAT_INTERVAL_MS, ACTIVE_TX_INTERVAL_MS);
+SystemState lastState = STATE_STANDBY;
 uint16_t packetSeq = 0;
-unsigned long lastTxTime = 0;
 unsigned long lastDisplayTime = 0;
 uint8_t simulatedBattery = 98;
 
 // 按鍵原始讀取 (主動低電位 Active-LOW)
 bool readPinActive(uint8_t pin) {
     return digitalRead(pin) == LOW;
+}
+
+// 急停為常閉 (NC) 迴路：正常時接地為 LOW；拍下、斷線或接頭脫落時由上拉變 HIGH
+bool readEstopOpen() {
+    return digitalRead(PIN_ESTOP) == HIGH;
+}
+
+// 讀取所有按鍵原始遮罩
+uint16_t readKeys() {
+    static const struct { uint8_t pin; uint16_t mask; } keys[] = {
+        {PIN_BTN_UP, BTN_MASK_UP},       {PIN_BTN_DOWN, BTN_MASK_DOWN},
+        {PIN_BTN_EAST, BTN_MASK_EAST},   {PIN_BTN_WEST, BTN_MASK_WEST},
+        {PIN_BTN_NORTH, BTN_MASK_NORTH}, {PIN_BTN_SOUTH, BTN_MASK_SOUTH},
+        {PIN_BTN_START, BTN_MASK_START}, {PIN_BTN_HORN, BTN_MASK_HORN},
+    };
+    uint16_t mask = BTN_MASK_NONE;
+    for (const auto& key : keys) {
+        if (readPinActive(key.pin)) mask |= key.mask;
+    }
+    return mask;
 }
 
 // 初始化硬體腳位
@@ -97,7 +118,13 @@ void updateDisplay(uint16_t rawMask, bool interlockError, bool estopActive) {
         display.println(F("OPPOSITE KEYS PRESSED"));
         display.setCursor(12, 50);
         display.println(F("COMMAND INHIBITED"));
-    } else if (currentState == STATE_STANDBY) {
+    } else if (tx.isStartBlocked()) {
+        display.setTextSize(1);
+        display.setCursor(15, 22);
+        display.println(F("! START BLOCKED !"));
+        display.setCursor(8, 42);
+        display.println(F("RELEASE MOTION KEYS"));
+    } else if (tx.getState() == STATE_STANDBY) {
         display.setTextSize(1);
         display.setCursor(15, 22);
         display.println(F("[ STANDBY MODE ]"));
@@ -142,7 +169,7 @@ void transmitPacket(uint16_t validButtonMask, PacketType pType) {
     pkt.systemId = SYSTEM_SECURITY_ID;
     pkt.seqNumber = ++packetSeq;
     pkt.packetType = (uint8_t)pType;
-    pkt.systemState = (uint8_t)currentState;
+    pkt.systemState = (uint8_t)tx.getState();
     pkt.buttonState = validButtonMask;
     pkt.batteryPercent = simulatedBattery;
 
@@ -173,101 +200,29 @@ void setup() {
 }
 
 void loop() {
-    unsigned long now = millis();
+    const uint32_t now = millis();
 
-    // 1. 讀取緊急停止 (E-Stop)
-    // 假設常閉 (NC) 開關：按鍵按下時斷開 (電位為 LOW)
-    bool estopTriggered = readPinActive(PIN_ESTOP);
+    // 1. 讀取輸入並更新安全引擎 (防彈跳、急停鎖存、對向互鎖、啟動條件)
+    tx.update(readKeys(), readEstopOpen(), now);
 
-    // 2. 讀取所有按鍵
-    bool rawUp    = readPinActive(PIN_BTN_UP);
-    bool rawDown  = readPinActive(PIN_BTN_DOWN);
-    bool rawEast  = readPinActive(PIN_BTN_EAST);
-    bool rawWest  = readPinActive(PIN_BTN_WEST);
-    bool rawNorth = readPinActive(PIN_BTN_NORTH);
-    bool rawSouth = readPinActive(PIN_BTN_SOUTH);
-    bool rawStart = readPinActive(PIN_BTN_START);
-    bool rawHorn  = readPinActive(PIN_BTN_HORN);
+    const SystemState state = tx.getState();
+    const bool estopActive = state == STATE_ESTOP;
+    digitalWrite(PIN_LED_FAULT, (estopActive || tx.hasInterlockError()) ? HIGH : LOW);
 
-    // 3. 組合原始按鍵遮罩
-    uint16_t rawMask = BTN_MASK_NONE;
-    if (rawUp)    rawMask |= BTN_MASK_UP;
-    if (rawDown)  rawMask |= BTN_MASK_DOWN;
-    if (rawEast)  rawMask |= BTN_MASK_EAST;
-    if (rawWest)  rawMask |= BTN_MASK_WEST;
-    if (rawNorth) rawMask |= BTN_MASK_NORTH;
-    if (rawSouth) rawMask |= BTN_MASK_SOUTH;
-    if (rawStart) rawMask |= BTN_MASK_START;
-    if (rawHorn)  rawMask |= BTN_MASK_HORN;
-    if (estopTriggered) rawMask |= BTN_MASK_ESTOP;
-
-    // 4. 工業級安全互鎖 (Interlock Protection)
-    // 相反動作 (UP/DOWN, EAST/WEST, NORTH/SOUTH) 嚴禁同時觸發
-    bool interlockError = false;
-    uint16_t safeMask = rawMask;
-
-    if (rawUp && rawDown) {
-        interlockError = true;
-        safeMask &= ~(BTN_MASK_UP | BTN_MASK_DOWN); // 強制解除對向輸出
+    if (lastState == STATE_STANDBY && state != STATE_STANDBY && !estopActive) {
+        Serial.println(F("[SYSTEM] START button detected. Remote ARMED!"));
     }
-    if (rawEast && rawWest) {
-        interlockError = true;
-        safeMask &= ~(BTN_MASK_EAST | BTN_MASK_WEST);
-    }
-    if (rawNorth && rawSouth) {
-        interlockError = true;
-        safeMask &= ~(BTN_MASK_NORTH | BTN_MASK_SOUTH);
+    lastState = state;
+
+    // 2. 發送無線封包 (命令改變時立即發送，其餘依週期)
+    if (tx.isTxDue(now)) {
+        transmitPacket(tx.getTxMask(), tx.getPacketType());
+        tx.onTransmitted(now);
     }
 
-    // 5. 系統安全狀態機 (Safety State Machine)
-    if (estopTriggered) {
-        currentState = STATE_ESTOP;
-        safeMask = BTN_MASK_ESTOP; // 急停時只帶 ESTOP 旗標，動作一律歸零
-        digitalWrite(PIN_LED_FAULT, HIGH);
-    } else {
-        digitalWrite(PIN_LED_FAULT, interlockError ? HIGH : LOW);
-
-        if (currentState == STATE_ESTOP) {
-            // 從急停解除後，強制進入待機模式，必須按 START 重新就緒
-            currentState = STATE_STANDBY;
-        } else if (currentState == STATE_STANDBY) {
-            if (rawStart) {
-                currentState = STATE_ARMED;
-                Serial.println(F("[SYSTEM] START button detected. Remote ARMED!"));
-            }
-        } else {
-            // ARMED 或 OPERATING 狀態
-            if (interlockError) {
-                currentState = STATE_ERROR;
-            } else if ((safeMask & ~BTN_MASK_START) != 0) {
-                currentState = STATE_OPERATING;
-            } else {
-                currentState = STATE_ARMED;
-            }
-        }
-    }
-
-    // 6. 決定傳送頻率與封包型態
-    PacketType txType = PKT_HEARTBEAT;
-    unsigned long txInterval = HEARTBEAT_INTERVAL_MS;
-
-    if (currentState == STATE_ESTOP) {
-        txType = PKT_ESTOP;
-        txInterval = ACTIVE_TX_INTERVAL_MS;
-    } else if (currentState == STATE_OPERATING) {
-        txType = PKT_COMMAND;
-        txInterval = ACTIVE_TX_INTERVAL_MS;
-    }
-
-    // 7. 定時發送無線封包
-    if (now - lastTxTime >= txInterval) {
-        lastTxTime = now;
-        transmitPacket(safeMask, txType);
-    }
-
-    // 8. 定時刷新 OLED 螢幕 (約 20 FPS，50ms)
+    // 3. 刷新 OLED 螢幕 (約 20 FPS，50ms)
     if (now - lastDisplayTime >= 50) {
         lastDisplayTime = now;
-        updateDisplay(rawMask, interlockError, estopTriggered);
+        updateDisplay(tx.getKeyMask(), tx.hasInterlockError(), estopActive);
     }
 }

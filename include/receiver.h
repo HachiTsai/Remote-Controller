@@ -66,9 +66,9 @@ public:
             return true;
         }
 
-        // 6. 啟動程序 (開機按鈕)
+        // 6. 啟動程序 (開機按鈕)：封包夾帶任何動作時拒絕吸合
         if (m_state == RX_STATE_DISENGAGED || m_state == RX_STATE_LOST_LINK) {
-            if (pkt.buttonState & BTN_MASK_START) {
+            if ((pkt.buttonState & BTN_MASK_START) && !(pkt.buttonState & BTN_MASK_MOTION_ANY)) {
                 m_state = RX_STATE_ENGAGED;
             } else {
                 m_relays = RELAY_NONE;
@@ -78,7 +78,7 @@ public:
 
         // 7. 若在 ESTOP 狀態，唯有遙控器回歸正常且按 START 才能解除
         if (m_state == RX_STATE_ESTOP) {
-            if ((pkt.buttonState & BTN_MASK_START) && !(pkt.buttonState & BTN_MASK_ESTOP)) {
+            if ((pkt.buttonState & BTN_MASK_START) && !(pkt.buttonState & (BTN_MASK_ESTOP | BTN_MASK_MOTION_ANY))) {
                 m_state = RX_STATE_ENGAGED;
             } else {
                 m_relays = RELAY_NONE;
