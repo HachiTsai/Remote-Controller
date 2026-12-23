@@ -33,13 +33,14 @@ button:focus-visible{outline:3px solid #2f7df6;outline-offset:2px}
 .oled{background:#050708;color:#8fdcff;border-radius:8px;padding:10px 12px;font:14px/1.45 ui-monospace,Menlo,Consolas,"Noto Sans TC",monospace;min-height:126px;display:flex;flex-direction:column;justify-content:space-between}
 .oled div{display:flex;justify-content:space-between;gap:8px}
 .oled b{font-size:18px;text-align:center}.oled p{min-height:41px}.oled.bad b{color:#ff7b78}
-.keys{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.keys button{min-height:54px;border:0;border-radius:12px;background:#e9e6dc;color:#17191c;font-weight:700;line-height:1.2;box-shadow:0 5px 0 #0d0e10;touch-action:none;-webkit-touch-callout:none}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;
+  grid-template:"st ho sp" 54px "up no no" 27px "up no no" 17px "up we ea" 22px "dn we ea" 22px "dn so so" 17px "dn so so" 27px / 1fr 1fr 1fr}
+#START{grid-area:st}#HORN{grid-area:ho}#speed{grid-area:sp}#UP{grid-area:up}#DOWN{grid-area:dn}#NORTH{grid-area:no}#SOUTH{grid-area:so}#WEST{grid-area:we}#EAST{grid-area:ea}
+.keys button{padding:2px;border:0;border-radius:12px;background:#e9e6dc;color:#17191c;font-weight:700;line-height:1.2;box-shadow:0 5px 0 #0d0e10;touch-action:none;-webkit-touch-callout:none}
 .keys small{display:block;font-size:13px;font-weight:500}
 .keys .down{transform:translateY(5px);box-shadow:none;background:#ffc20e;color:#17191c}
 .keys #START{background:#1b7f3b;color:#fff}.keys #START.down{background:#0f5a28;color:#fff}
-#speed{min-height:44px;border-radius:12px;border:2px solid #6b7077;background:none;font-weight:700}
-#speed[aria-pressed=true]{background:#ffc20e;border-color:#ffc20e;color:#17191c}
+.keys #speed{background:#3a3f45;color:#f3f1ea}.keys #speed[aria-pressed=true]{background:#ffc20e;color:#17191c}
 
 .yard{background:var(--bg);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
 .yard svg{display:block;width:100%;height:auto}
@@ -85,7 +86,7 @@ svg text{font:600 14px Barlow,"Noto Sans TC",sans-serif;fill:var(--ink)}
   .hint{display:none}#relays{grid-template-columns:repeat(4,minmax(0,1fr))}
   dt{font-size:13px}dd{font-size:15px}dl{gap:0 8px}
   .pendant{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;border-radius:26px;padding:14px}
-  .lamps,#speed,.keys{grid-column:1/-1}
+  .lamps{display:none}.keys{grid-column:1/-1}.stage{gap:10px}.band header{margin-bottom:10px}h1{font-size:26px}.band header p{font-size:14px}.under{padding:6px 14px 8px}
   #estop{width:84px;height:84px;border-width:7px;font-size:16px}
   .oled{font-size:13px;min-height:112px;padding:8px 10px}.oled b{font-size:16px}
 }
@@ -103,7 +104,6 @@ svg text{font:600 14px Barlow,"Noto Sans TC",sans-serif;fill:var(--ink)}
         <b id="oT">[ STANDBY ]</b><p id="oD">PRESS [START] TO ARM</p>
         <div><span id="oS">STANDBY</span><span id="oN">TX:#0</span></div>
       </div>
-      <button id="speed" aria-pressed="false">一段速（點按或 Shift 切換）</button>
       <div class="keys" id="keys"></div>
     </div>
     <div class="yard">
@@ -257,7 +257,7 @@ function evaluate() {
   $('oled').classList.toggle('bad', bad); $('ledFault').classList.toggle('fault', bad);
   for (const k of KEYS) $(k[0]).classList.toggle('down', (r & B[k[0]]) !== 0);
   $('speed').setAttribute('aria-pressed', isFast());
-  $('speed').textContent = isFast() ? '二段速' : '一段速（點按或 Shift 切換）';
+  $('speed').firstChild.data = isFast() ? '二段速' : '一段速';
 }
 function press(src, key) { if (held.get(src) === key) return; held.set(src, key); snd.click(); evaluate(); }
 function release(src) { if (held.delete(src)) evaluate(); }
@@ -270,9 +270,9 @@ function toggleEstop() {
   snd.click(); evaluate();
 }
 
-const KEYS = [['START', '啟動', 'Enter'], ['HORN', '電笛', 'H'], ['UP', '▲ 上升', 'W'], ['DOWN', '▼ 下降', 'S'],
-  ['WEST', '◀ 西', 'A'], ['EAST', '東 ▶', 'D'], ['NORTH', '北', 'PgUp'], ['SOUTH', '南', 'PgDn']];
-$('keys').innerHTML = KEYS.map(([id, n, k]) => `<button id="${id}">${n}<small>${id}・${k}</small></button>`).join('');
+const KEYS = [['START', 'START', 'Enter'], ['HORN', '電笛', 'H'], ['UP', '▲ 上升', 'W'], ['DOWN', '▼ 下降', 'S'],
+  ['WEST', '◀ 西', 'A'], ['EAST', '東 ▶', 'D'], ['NORTH', '▲ 北', 'PgUp'], ['SOUTH', '▼ 南', 'PgDn']];
+$('keys').innerHTML = KEYS.map(([id, n, k]) => `<button id="${id}">${n}<small>${id === 'START' ? '啟動' : id}・${k}</small></button>`).join('') + '<button id="speed" aria-pressed="false">一段速<small>切換・Shift</small></button>';
 for (const [id] of KEYS) {
   const el = $(id);
   el.addEventListener('pointerdown', e => { if (e.button) return; try { el.setPointerCapture(e.pointerId); } catch {} press('p' + e.pointerId, id); });
