@@ -36,7 +36,7 @@ button:focus-visible{outline:3px solid #2f7df6;outline-offset:2px}
 .keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;
   grid-template:"st ho sp" 54px "up no no" 27px "up no no" 17px "up we ea" 22px "dn we ea" 22px "dn so so" 17px "dn so so" 27px / 1fr 1fr 1fr}
 #START{grid-area:st}#HORN{grid-area:ho}#speed{grid-area:sp}#UP{grid-area:up}#DOWN{grid-area:dn}#NORTH{grid-area:no}#SOUTH{grid-area:so}#WEST{grid-area:we}#EAST{grid-area:ea}
-.keys button{padding:2px;border:0;border-radius:12px;background:#e9e6dc;color:#17191c;font-weight:700;line-height:1.2;box-shadow:0 5px 0 #0d0e10;touch-action:none;-webkit-touch-callout:none}
+.keys button{padding:2px;word-break:keep-all;border:0;border-radius:12px;background:#e9e6dc;color:#17191c;font-weight:700;line-height:1.2;box-shadow:0 5px 0 #0d0e10;touch-action:none;-webkit-touch-callout:none}
 .keys small{display:block;font-size:13px;font-weight:500}
 .keys .down{transform:translateY(5px);box-shadow:none;background:#ffc20e;color:#17191c}
 .keys #START{background:#1b7f3b;color:#fff}.keys #START.down{background:#0f5a28;color:#fff}
@@ -76,19 +76,22 @@ svg text{font:600 14px Barlow,"Noto Sans TC",sans-serif;fill:var(--ink)}
 .note{grid-column:1/-1;font-size:15px;color:var(--soft);border-top:1px solid var(--line);padding-top:14px}
 
 @media(max-width:900px){
-  .stage,.cab .in{grid-template-columns:minmax(0,1fr)}
-  .yard{order:-1}.pendant{width:100%;max-width:440px;justify-self:center}
+  .cab .in{grid-template-columns:minmax(0,1fr)}
+  .stage{grid-template-columns:276px minmax(0,1fr);gap:12px}
+  .pendant{border-radius:26px;padding:14px;align-self:start}
+  #scene{flex:1 1 0;height:0;min-height:220px}
+  .under{grid-template-columns:minmax(0,1fr);gap:8px;padding:10px 12px}
+  #plan{max-width:220px}dl{grid-template-columns:1fr 1fr}
 }
 @media(max-width:600px){
-  .band{padding-top:16px}.under{grid-template-columns:minmax(0,1fr);padding:10px 14px 14px}
-  #plan{display:none}
-  .yard{position:sticky;top:0;z-index:2;box-shadow:0 3px 0 #17191c}
-  .hint{display:none}#relays{grid-template-columns:repeat(4,minmax(0,1fr))}
-  dt{font-size:13px}dd{font-size:15px}dl{gap:0 8px}
-  .pendant{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;border-radius:26px;padding:14px}
-  .lamps{display:none}.keys{grid-column:1/-1}.stage{gap:10px}.band header{margin-bottom:10px}h1{font-size:26px}.band header p{font-size:14px}.under{padding:6px 14px 8px}
+  .in{padding:0 10px}.band{padding:12px 0 16px}.band header{margin-bottom:10px}h1{font-size:26px}.band header p{font-size:14px}
+  .stage{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px}
+  .pendant{padding:10px;gap:10px;border-radius:20px}
+  .keys{gap:8px}.keys small{display:none}.keys button{font-size:15px}
   #estop{width:84px;height:84px;border-width:7px;font-size:16px}
-  .oled{font-size:13px;min-height:112px;padding:8px 10px}.oled b{font-size:16px}
+  .oled{font-size:13px;padding:8px}.oled b{font-size:15px}
+  .under{padding:8px}dl{gap:2px 6px}dt{font-size:13px}dd{font-size:15px}.hint{font-size:13px;line-height:1.4;min-height:55px;margin-top:4px}
+  #relays{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 </style>
 </head>
@@ -107,7 +110,7 @@ svg text{font:600 14px Barlow,"Noto Sans TC",sans-serif;fill:var(--ink)}
       <div class="keys" id="keys"></div>
     </div>
     <div class="yard">
-      <svg id="scene" viewBox="0 0 760 430" role="img" aria-label="天車側視圖：小車、吊鉤與貨物">
+      <svg id="scene" viewBox="0 0 760 430" preserveAspectRatio="xMidYMax slice" role="img" aria-label="天車側視圖：小車、吊鉤與貨物">
         <g fill="none" stroke="var(--steel)" stroke-width="3" opacity=".45"><path d="M40 28H720M40 12L108 28 176 12 244 28 312 12 380 28 448 12 516 28 584 12 652 28 720 12"/></g>
         <g fill="var(--steel)" opacity=".3"><path d="M120 150h100v110H120zM330 150h100v110H330zM540 150h100v110H540z"/></g>
         <path d="M14 0h26v392H14zM720 0h26v392h-26z" fill="var(--steel)"/>
@@ -333,7 +336,11 @@ function frame(now) {
   draw(now, f, aligned);
   requestAnimationFrame(frame);
 }
+let view = 760; // 窄畫面只顯示部分廠房，鏡頭跟隨小車
+const sizer = new ResizeObserver(([e]) => { const {width, height} = e.contentRect; if (height) view = Math.min(760, 430 * width / height); });
+sizer.observe($('scene'));
 function draw(now, f, aligned) {
+  $('scene').setAttribute('viewBox', view > 750 ? '0 0 760 430' : `${clamp(w.x - view / 2, 0, 760 - view).toFixed(1)} 0 ${view.toFixed(1)} 430`);
   const mv = (id, x, y) => $(id).setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
   const top = atTop(), px = x => 30 + (x - X0) / (X1 - X0) * 144, pz = z => 58 + z;
   mv('trolley', w.x, 0); mv('hook', w.x, w.y); mv('load', w.lx, w.ly);
