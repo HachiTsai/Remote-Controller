@@ -210,7 +210,7 @@ const rx = {
     this.last = now; this.ok++;
     if (p.type === PKT.ESTOP || p.mask & B.ESTOP) { this.cut('ESTOP'); return; }
     if (this.state !== 'ON') {
-      if (!(p.mask & B.START)) { this.relays = 0; return; }
+      if (!(p.mask & B.START) || p.mask & (MOTION | SECOND_ANY)) { this.relays = 0; return; } // START 夾帶動作時拒絕
       this.state = 'ON'; log('主接觸器吸合，系統就緒', 'ev');
     }
     const m = interlock(p.mask).mask, moving = (m & MOTION) !== 0, fast = moving && (p.mask & SECOND_ANY) !== 0;
@@ -243,9 +243,9 @@ const snd = {
   }
 };
 
-// ---- 發射端 ----
+// ---- 發射端：對應 include/transmitter.h ----
 const held = new Map(); // 來源 -> 按鍵名
-let tx = ST.STANDBY, estop = false, estopOwed = 0, lock2 = false, shift = false, seq = 0, dropUntil = 0, crcUntil = 0;
+let tx = ST.STANDBY, estop = false, estopOwed = 0, startOwed = 0, blocked = false, lock2 = false, shift = false, seq = 0, dropUntil = 0, crcUntil = 0;
 const raw = () => [...held.values()].reduce((m, k) => m | B[k], 0);
 const isFast = () => lock2 || shift;
 
@@ -253,14 +253,14 @@ function evaluate() {
   const r = raw(), {mask, error} = interlock(r);
   if (estop) tx = ST.ESTOP;
   else if (tx === ST.ESTOP) tx = ST.STANDBY;              // 復歸後不自動恢復，須重按 START
-  else if (tx === ST.STANDBY) { if (r & B.START) tx = ST.ARMED; }
+  if (!(r & B.START)) blocked = false;
   if (tx !== ST.ESTOP && tx !== ST.STANDBY) tx = error ? ST.ERROR : mask & MOTION ? ST.OPERATING : ST.ARMED;
 
   const cmd = DIRS.concat('HORN').filter(k => mask & B[k]).join(' + ');
   const [t, d, s] = {
     [ST.ESTOP]: ['! E-STOP !', 'OUTPUTS CUT OFF / ROTATE TO RELEASE', 'EMERGENCY'],
     [ST.ERROR]: ['! INTERLOCK !', 'OPPOSITE KEYS PRESSED', 'INTERLOCK_ERR'],
-    [ST.STANDBY]: ['[ STANDBY ]', 'PRESS [START] TO ARM', 'STANDBY'],
+    [ST.STANDBY]: blocked ? ['! BLOCKED !', 'RELEASE MOTION KEYS', 'STANDBY'] : ['[ STANDBY ]', 'PRESS [START] TO ARM', 'STANDBY'],
     [ST.ARMED]: ['[ READY ]', cmd || 'AWAITING MOTION KEY', 'ARMED'],
     [ST.OPERATING]: ['[ RUN ]', cmd, isFast() ? 'SPEED 2' : 'SPEED 1']
   }[tx];
@@ -271,12 +271,21 @@ function evaluate() {
   $('speed').setAttribute('aria-pressed', isFast());
   $('speed').firstChild.data = isFast() ? '二段速' : '一段速';
 }
-function press(src, key) { if (held.get(src) === key) return; held.set(src, key); snd.click(); evaluate(); }
+function press(src, key) {
+  if (held.get(src) === key) return;
+  const fresh = !(raw() & B[key]);
+  held.set(src, key); snd.click();
+  if (key === 'START' && fresh && !estop && !estopOwed) { // 須為新按下，且方向鍵已全部放開
+    if (raw() & MOTION) { blocked = true; log('啟動被拒：請先放開方向鍵', 'al'); }
+    else { startOwed = 3; if (tx === ST.STANDBY || tx === ST.ESTOP) tx = ST.ARMED; }
+  }
+  evaluate();
+}
 function release(src) { if (held.delete(src)) evaluate(); }
 function releaseAll() { held.clear(); shift = false; evaluate(); }
 function toggleEstop() {
   estop = !estop;
-  if (estop) estopOwed = 3; // 即使瞬間復歸，也至少送出 3 筆急停封包
+  if (estop) { estopOwed = 3; startOwed = 0; } // 即使瞬間復歸，也至少送出 3 筆急停封包
   $('estop').setAttribute('aria-pressed', estop);
   log(estop ? '急停拍下' : '急停復歸，等待 START', estop ? 'al' : 'ev');
   snd.click(); evaluate();
@@ -395,8 +404,8 @@ setInterval(() => {
   if (estopOwed) estopOwed--;
   let mask = B.ESTOP;
   if (!stop) {
-    mask = interlock(raw()).mask;
-    if (tx === ST.STANDBY) mask &= B.START;               // 未啟動不送動作
+    mask = tx === ST.STANDBY ? 0 : interlock(raw()).mask & (MOTION | B.HORN); // 未啟動不送動作
+    if (startOwed) { startOwed--; mask = B.START | mask & B.HORN; }           // START 封包不夾帶動作
     if (isFast()) for (const d of DIRS) if (mask & B[d]) mask |= SECOND[d] | B.SPEED2;
   }
   const kind = stop ? 'ESTOP' : mask & MOTION ? 'CMD' : 'HB', state = stop ? ST.ESTOP : tx;

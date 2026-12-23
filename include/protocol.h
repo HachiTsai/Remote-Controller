@@ -46,6 +46,9 @@ enum ButtonMask : uint16_t {
     BTN_MASK_SOUTH_2= (1 << 13), // 0x2000 (SOUTH 二速重按)
     BTN_MASK_NORTH_2= (1 << 14), // 0x4000 (NORTH 二速重按)
     BTN_MASK_SPEED2 = (1 << 15), // 0x8000 (通用二速旗標)
+    // 組合遮罩
+    BTN_MASK_MOTION     = 0x003F, // 6 方向一段速
+    BTN_MASK_MOTION_ANY = 0xFE3F, // 6 方向一段速 + 所有二速位元
 };
 
 // 接收端繼電器輸出遮罩 (Relay Outputs)

@@ -38,7 +38,9 @@ Remote-Controller/
 ├── diagram.json            # Wokwi 虛擬電路圖 (ESP32 + 按鍵 + OLED + LED)
 ├── include/                # 標頭檔
 │   ├── config.h            # 腳位定義、計時防彈跳參數
-│   └── protocol.h          # 工業通訊協定、封包結構體、CRC16
+│   ├── protocol.h          # 工業通訊協定、封包結構體、CRC16
+│   ├── transmitter.h       # 發射端安全引擎：急停、互鎖、啟動條件、防彈跳
+│   └── receiver.h          # 接收端安全引擎：繼電器、看門狗
 ├── src/                    # 韌體原始碼
 │   └── main.cpp            # 主狀態機、互鎖邏輯、OLED 顯示
 ├── simulator/              # 虛擬機畫面 (Web 擬真操作面板)

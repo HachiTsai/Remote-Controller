@@ -8,7 +8,7 @@
 // 工業級天車起重機無線遙控規範 (符合 EN ISO 13849-1 / SIL2 安全標準)
 // ==========================================
 
-// 1. 緊急停止開關 (Emergency Stop - 常閉 NC 迴路，拉高時正常，按下開路/低電位)
+// 1. 緊急停止開關 (Emergency Stop - 常閉 NC 接點接 GND + 內部上拉：LOW=正常，HIGH=拍下或斷線)
 #define PIN_ESTOP       4
 
 // 2. 六大動作按鈕 (6 Motion Push Buttons)

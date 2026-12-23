@@ -2,26 +2,7 @@
 #include <iostream>
 #include "../include/protocol.h"
 #include "../include/receiver.h"
-
-// 驗證安全互鎖模擬函式 (發射端)
-uint16_t applyInterlock(uint16_t rawMask, bool& interlockError) {
-    interlockError = false;
-    uint16_t safeMask = rawMask;
-
-    if ((rawMask & BTN_MASK_UP) && (rawMask & BTN_MASK_DOWN)) {
-        interlockError = true;
-        safeMask &= ~(BTN_MASK_UP | BTN_MASK_DOWN);
-    }
-    if ((rawMask & BTN_MASK_EAST) && (rawMask & BTN_MASK_WEST)) {
-        interlockError = true;
-        safeMask &= ~(BTN_MASK_EAST | BTN_MASK_WEST);
-    }
-    if ((rawMask & BTN_MASK_NORTH) && (rawMask & BTN_MASK_SOUTH)) {
-        interlockError = true;
-        safeMask &= ~(BTN_MASK_NORTH | BTN_MASK_SOUTH);
-    }
-    return safeMask;
-}
+#include "../include/transmitter.h"
 
 // 輔助函式：建立已簽章的有效測試封包
 RemotePacket createValidPacket(uint32_t systemId, uint16_t seq, uint8_t type, uint8_t state, uint16_t buttons) {
@@ -36,6 +17,137 @@ RemotePacket createValidPacket(uint32_t systemId, uint16_t seq, uint8_t type, ui
     pkt.batteryPercent = 95;
     pkt.checksum = calculateCRC16((const uint8_t*)&pkt, sizeof(RemotePacket) - sizeof(uint16_t));
     return pkt;
+}
+
+// 發射端 + 接收機聯合測試台：每 1ms 執行一次韌體主迴圈
+struct Bench {
+    TransmitterEngine tx{20, 100, 40};
+    ReceiverEngine rx{0x53595331, 500};
+    uint32_t now = 0;
+    uint16_t seq = 0;
+    uint16_t keys = 0;
+    bool estopOpen = false;
+    bool linkUp = true;
+    int estopPackets = 0;
+    bool moved = false; // 期間內是否曾輸出動作繼電器
+
+    void run(uint32_t ms) {
+        moved = false;
+        for (uint32_t end = now + ms; now < end; now++) {
+            tx.update(keys, estopOpen, now);
+            if (tx.isTxDue(now)) {
+                RemotePacket p = createValidPacket(0x53595331, ++seq, tx.getPacketType(), tx.getState(), tx.getTxMask());
+                if (p.packetType == PKT_ESTOP) estopPackets++;
+                if (linkUp) rx.processPacket(p, now);
+                tx.onTransmitted(now);
+            }
+            rx.tick(now);
+            if (rx.getRelays() & 0x003F) moved = true;
+        }
+    }
+    void start() { keys = 0; run(200); keys = BTN_MASK_START; run(60); keys = 0; run(150); }
+};
+
+void testTransmitter() {
+    std::cout << "\n[TEST] Running Transmitter Safety Engine Tests...\n";
+
+    std::cout << "  - Checking START engages, even a short 30ms tap... ";
+    {
+        Bench b; b.run(200);
+        b.keys = BTN_MASK_START; b.run(30); b.keys = 0; b.run(200);
+        assert(b.rx.isMainEngaged() && b.tx.getState() == STATE_ARMED);
+        b.keys = BTN_MASK_UP; b.run(60);
+        assert(b.rx.getRelays() & RELAY_UP);
+        b.keys = 0; b.run(2); // 放開後立即停止，不等心跳週期
+        assert(!(b.rx.getRelays() & RELAY_UP));
+    }
+    std::cout << "PASSED\n";
+
+    std::cout << "  - Checking open E-STOP loop (broken wire) at boot blocks START... ";
+    {
+        Bench b; b.estopOpen = true; b.start();
+        assert(b.tx.getState() == STATE_ESTOP && !b.rx.isMainEngaged());
+    }
+    std::cout << "PASSED\n";
+
+    std::cout << "  - Checking 1ms E-STOP pulse at every phase trips the receiver... ";
+    for (uint32_t phase = 0; phase < 120; phase++) {
+        Bench b; b.start();
+        b.keys = BTN_MASK_UP; b.run(60 + phase);
+        assert(b.rx.getRelays() & RELAY_UP);
+        b.estopOpen = true; b.run(1); b.estopOpen = false; b.run(1);
+        assert(b.rx.getState() == RX_STATE_ESTOP && b.rx.getRelays() == RELAY_NONE);
+        b.run(500); // UP 仍按住：不得恢復
+        assert(!b.moved && b.estopPackets >= 3 && b.tx.getState() == STATE_STANDBY);
+    }
+    std::cout << "PASSED\n";
+
+    std::cout << "  - Checking START held through E-STOP release does not re-arm... ";
+    {
+        Bench b; b.start();
+        b.estopOpen = true; b.run(50); b.keys = BTN_MASK_START; b.run(50); b.estopOpen = false; b.run(500);
+        assert(b.tx.getState() == STATE_STANDBY && !b.rx.isMainEngaged());
+        b.start();
+        assert(b.rx.isMainEngaged());
+    }
+    std::cout << "PASSED\n";
+
+    std::cout << "  - Checking START is refused while a motion key is held... ";
+    {
+        Bench b; b.run(200);
+        b.keys = BTN_MASK_EAST; b.run(50); b.keys |= BTN_MASK_START; b.run(300);
+        assert(b.tx.isStartBlocked() && b.tx.getState() == STATE_STANDBY && !b.rx.isMainEngaged());
+        b.keys = BTN_MASK_START; b.run(300); // 只放開方向鍵仍不啟動，須重按 START
+        assert(!b.rx.isMainEngaged());
+        b.start();
+        assert(b.rx.isMainEngaged());
+        // 斷訊跳脫後亦同
+        b.keys = BTN_MASK_EAST; b.linkUp = false; b.run(700); b.linkUp = true;
+        assert(b.rx.getState() == RX_STATE_LOST_LINK);
+        b.keys |= BTN_MASK_START; b.run(300);
+        assert(!b.moved && !b.rx.isMainEngaged());
+        b.start();
+        assert(b.rx.isMainEngaged());
+    }
+    std::cout << "PASSED\n";
+
+    std::cout << "  - Checking 20ms debounce rejects contact bounce... ";
+    {
+        Bench b; b.start();
+        for (int i = 0; i < 20; i++) {
+            b.keys = BTN_MASK_UP; b.run(10); assert(!b.moved);
+            b.keys = 0; b.run(2); assert(!b.moved);
+        }
+        b.keys = BTN_MASK_UP; b.run(30);
+        assert(b.moved);
+    }
+    std::cout << "PASSED\n";
+
+    std::cout << "  - Checking keys held at boot are ignored... ";
+    {
+        Bench b; b.keys = BTN_MASK_START; b.run(500);
+        assert(b.tx.getState() == STATE_STANDBY && !b.rx.isMainEngaged());
+    }
+    std::cout << "PASSED\n";
+
+    std::cout << "  - Checking interlock end to end... ";
+    {
+        Bench b; b.start();
+        b.keys = BTN_MASK_UP | BTN_MASK_DOWN; b.run(100);
+        assert(b.tx.getState() == STATE_ERROR && !b.moved && b.rx.isMainEngaged());
+    }
+    std::cout << "PASSED\n";
+
+    std::cout << "  - Checking receiver refuses START carrying motion... ";
+    {
+        ReceiverEngine rx(0x53595331, 500);
+        rx.processPacket(createValidPacket(0x53595331, 1, PKT_COMMAND, STATE_OPERATING, BTN_MASK_START | BTN_MASK_UP), 10);
+        assert(!rx.isMainEngaged());
+        rx.processPacket(createValidPacket(0x53595331, 2, PKT_ESTOP, STATE_ESTOP, BTN_MASK_ESTOP), 20);
+        rx.processPacket(createValidPacket(0x53595331, 3, PKT_COMMAND, STATE_OPERATING, BTN_MASK_START | BTN_MASK_UP), 30);
+        assert(rx.getState() == RX_STATE_ESTOP);
+    }
+    std::cout << "PASSED\n";
 }
 
 int main() {
@@ -194,6 +306,8 @@ int main() {
     assert(rx.getRelays() == RELAY_NONE);
     std::cout << "PASSED\n";
 
-    std::cout << "\n[SUCCESS] All Protocol & Receiver Safety Tests Passed 100%!\n";
+    testTransmitter();
+
+    std::cout << "\n[SUCCESS] All Protocol, Transmitter & Receiver Safety Tests Passed 100%!\n";
     return 0;
 }
