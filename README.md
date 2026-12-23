@@ -16,7 +16,7 @@
 2. **緊密二進位射頻協定 (RF Protocol)**：
    - 封裝對齊結構體、32-bit 安全配對 ID、滾動序號（Anti-Replay）、CRC-16 校驗。
 3. **無硬體虛擬機工作台 (Virtual Machine HMI & Simulator)**：
-   - **Web 虛擬機介面 (`simulator/index.html`)**：開箱即用的擬真手持遙控器操作台、即時 OLED 畫面與封包 Hex 監聽面板。
+   - **Web 虛擬機介面 (`simulator/index.html`)**：開箱即用的擬真手持遙控器操作台、即時 OLED 畫面與封包監聽面板；同一檔案可直接發佈為 Claude Artifact，配對碼、同步位元組與機台編號皆為示範值。
    - **Wokwi 模擬器 (`diagram.json`)**：搭配 PlatformIO 直接在虛擬 ESP32 上執行真實 C/C++ 韌體。
 4. **Agent 協作規範與自動化提交流程**：
    - 遵照 `.claude/` 為唯一真實來源（SSOT），配置 `.agent/rules/AGENT.md` 與 `CLAUDE.md`。
@@ -56,7 +56,7 @@ Remote-Controller/
 ```bash
 open simulator/index.html
 ```
-- 點擊「🟢 START」按鍵完成開機就緒。
+- 按下綠色「啟動 START」按鍵完成開機就緒。
 - 測試操作 6 向動作按鍵、觀察 OLED 畫面與 RF 封包流。
 - 測試紅色「STOP」急停拍下與復歸。
 

@@ -119,6 +119,6 @@ python3 .claude/skills/commit-workflow/scripts/committer.py --auto-quick
 
 ## 📌 學習結論
 
-1. **現在**：在純軟體環境中玩熟狀態機與封包通訊（[`simulator/index.html`](file:///Users/hachi/Git/Remote-Controller/simulator/index.html)）。
+1. **現在**：在純軟體環境中玩熟狀態機與封包通訊（[`simulator/index.html`](../simulator/index.html)）。
 2. **下一步**：購買一塊台幣百元級的 ESP32 開發板，體驗第一次將程式碼燒進真實硬體中。
 3. **長期目標**：結合外殼、雙段按鈕與安全接收機，完成一組完整的工業無線控制系統。
