@@ -28,7 +28,7 @@ button:focus-visible{outline:3px solid #2f7df6;outline-offset:2px}
 .lamps{display:flex;justify-content:space-between;font-size:14px}
 .lamps span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;margin-inline-end:7px;background:#4a4f55;vertical-align:-1px}
 .lamps .lit::before{background:#7dff8a}.lamps .fault::before{background:#ff3b38}
-#estop{align-self:center;width:104px;height:104px;border-radius:50%;border:9px solid #ffc20e;background:#d3202c;color:#fff;font-weight:700;font-size:19px;line-height:1.15;box-shadow:0 7px 0 #0d0e10}
+#estop{touch-action:none;align-self:center;justify-self:center;width:104px;height:104px;border-radius:50%;border:9px solid #ffc20e;background:#d3202c;color:#fff;font-weight:700;font-size:19px;line-height:1.15;box-shadow:0 7px 0 #0d0e10}
 #estop[aria-pressed=true]{background:#8e0f18;box-shadow:none;transform:translateY(7px)}
 .oled{background:#050708;color:#8fdcff;border-radius:8px;padding:10px 12px;font:14px/1.45 ui-monospace,Menlo,Consolas,"Noto Sans TC",monospace;min-height:126px;display:flex;flex-direction:column;justify-content:space-between}
 .oled div{display:flex;justify-content:space-between;gap:8px}
@@ -92,6 +92,15 @@ svg text{font:600 14px Barlow,"Noto Sans TC",sans-serif;fill:var(--ink)}
   .oled{font-size:13px;padding:8px}.oled b{font-size:15px}
   .under{padding:8px}dl{gap:2px 6px}dt{font-size:13px}dd{font-size:15px}.hint{font-size:13px;line-height:1.4;min-height:55px;margin-top:4px}
   #relays{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-height:520px) and (min-width:601px){
+  .band{padding:8px 0 10px}.band header{margin-bottom:6px}h1{font-size:22px}.band header p{font-size:14px}
+  .stage{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:10px}
+  .pendant{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);grid-template-rows:auto auto 1fr;gap:8px 12px;padding:12px;border-radius:22px}
+  .lamps,#estop,.oled{grid-column:1}.keys{grid-column:2;grid-row:1/4}.keys small{display:none}
+  #estop{width:88px;height:88px;border-width:7px;font-size:16px}.oled{font-size:13px;padding:6px 8px;min-height:112px}.oled b{font-size:15px}
+  #scene{flex:1 1 0;height:0;min-height:150px}#plan,.hint{display:none}
+  .under{grid-template-columns:minmax(0,1fr);padding:6px 12px}dl{grid-template-columns:1fr 1fr;gap:0 8px}dt{font-size:13px}dd{font-size:15px}
 }
 </style>
 </head>
@@ -303,12 +312,24 @@ addEventListener('keyup', e => { if (e.key === 'Shift') { shift = false; evaluat
 addEventListener('blur', releaseAll);
 document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
 
-const click = (id, fn) => $(id).addEventListener('click', e => { fn(); if (e.detail) e.currentTarget.blur(); });
-click('estop', toggleEstop);
-click('speed', () => { lock2 = !lock2; snd.click(); evaluate(); });
+const click = (id, fn) => {
+  const el = $(id);
+  el.addEventListener('click', e => { fn(); if (e.detail) el.blur(); });
+  // 另一指按住方向鍵時，瀏覽器不會替第二指產生 click
+  el.addEventListener('pointerup', e => { if (!e.isPrimary) fn(); });
+};
+// 急停與段速在按下瞬間生效，不等放開；鍵盤與輔助工具仍走 click
+const instant = (id, fn) => {
+  const el = $(id); let done = false;
+  el.addEventListener('pointerdown', e => { if (e.button) return; done = e.isPrimary; fn(); });
+  el.addEventListener('pointercancel', () => { done = false; });
+  el.addEventListener('click', e => { if (!done) fn(); done = false; if (e.detail) el.blur(); });
+};
+instant('estop', toggleEstop);
+instant('speed', () => { lock2 = !lock2; snd.click(); evaluate(); });
 click('fDrop', () => { dropUntil = performance.now() + 1000; log('測試：斷訊 1 秒', 'ev'); });
 click('fCrc', () => { crcUntil = performance.now() + 1000; log('測試：CRC 干擾 1 秒', 'ev'); });
-click('fLock', () => { log('測試：升降同按 1 秒', 'ev'); held.set('t1', 'UP'); held.set('t2', 'DOWN'); evaluate(); setTimeout(() => { held.delete('t1'); held.delete('t2'); evaluate(); }, 1000); });
+click('fLock', () => { log(tx === ST.STANDBY || tx === ST.ESTOP ? '請先按 START，再測升降同按' : '測試：升降同按 1 秒', 'ev'); if (tx === ST.STANDBY || tx === ST.ESTOP) return; held.set('t1', 'UP'); held.set('t2', 'DOWN'); evaluate(); setTimeout(() => { held.delete('t1'); held.delete('t2'); evaluate(); }, 1000); });
 click('clear', () => { $('log').replaceChildren(); lastRow = null; });
 click('sound', () => { snd.on = !snd.on; $('sound').textContent = `音效：${snd.on ? '開' : '關'}`; $('sound').setAttribute('aria-pressed', snd.on); });
 click('reset', () => { Object.assign(w, START); log('貨物與天車歸位', 'ev'); });
